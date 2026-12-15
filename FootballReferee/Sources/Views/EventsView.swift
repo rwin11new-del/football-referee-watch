@@ -11,7 +11,6 @@ struct EventsView: View {
             }
         }
         .navigationTitle("事件统计")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

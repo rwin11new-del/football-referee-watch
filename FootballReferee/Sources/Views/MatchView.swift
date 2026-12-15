@@ -29,19 +29,11 @@ struct MatchView: View {
             .padding(.horizontal, 4)
         }
         .navigationTitle(state.period.title)
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $sheet) { s in
             EventInputSheet(kind: kind(of: s))
                 .environmentObject(state)
         }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { confirmReset = true } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                }
-            }
-        }
-        .confirmationDialog("确定重置整场比赛?", isPresented: $confirmReset) {
+        .alert("确定重置整场比赛?", isPresented: $confirmReset) {
             Button("重置", role: .destructive) { state.reset() }
             Button("取消", role: .cancel) {}
         }
@@ -140,6 +132,9 @@ struct MatchView: View {
                 PillButton(title: "撤销", systemImage: "arrow.uturn.backward", tint: .gray, filled: false) {
                     state.undoLast()
                 }
+            }
+            PillButton(title: "重置比赛", systemImage: "arrow.counterclockwise", tint: .red, filled: false) {
+                confirmReset = true
             }
         }
     }
