@@ -27,7 +27,7 @@ struct EventInputSheet: View {
                 VStack(spacing: 10) {
                     GlassCard {
                         VStack(spacing: 4) {
-                            Text(kind == .goal ? "进球" : kind.title)
+                            Text(kind == .goal ? "进球" : (kind == .yellowCard ? "黄牌" : "红牌"))
                                 .font(.system(size: 17, weight: .bold, design: .rounded))
                                 .foregroundStyle(tint)
                             Text("比赛时间 \(Int(state.matchTime) / 60)'")
