@@ -14,7 +14,8 @@ jobs:
 
       - name: Select latest Xcode
         run: |
-          latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          ver=$(ls -d /Applications/Xcode_*.app | sed 's|.*/Xcode_\([0-9.]*\)\.app|\1|' | sort -t. -k1,1n -k2,2n | tail -1)
+          latest="/Applications/Xcode_${ver}.app"
           echo "Using: $latest"
           sudo xcode-select -s "$latest/Contents/Developer"
           xcodebuild -version
@@ -42,10 +43,9 @@ jobs:
 
       - name: Package .app
         run: |
-          APP=$(find FootballReferee/build -name "FootballReferee.app" -type d | head -1)
+          APP=$(find "$GITHUB_WORKSPACE/FootballReferee/build" -name "FootballReferee.app" -type d | head -1)
           echo "Found app at: $APP"
-          cd "$(dirname "$APP")"
-          zip -ry ../../FootballReferee-unsigned.zip "$(basename "$APP")"
+          (cd "$(dirname "$APP")" && zip -ry "$GITHUB_WORKSPACE/FootballReferee-unsigned.zip" "$(basename "$APP")")
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

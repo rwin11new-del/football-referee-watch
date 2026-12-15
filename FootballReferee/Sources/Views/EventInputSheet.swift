@@ -21,7 +21,7 @@ struct EventInputSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             ScrollView {
                 VStack(spacing: 10) {
                     GlassCard {
@@ -58,18 +58,15 @@ struct EventInputSheet: View {
                         }
                     }
 
+                    PillButton(title: "取消", tint: .gray, filled: false) {
+                        dismiss()
+                    }
                     PillButton(title: "记录", systemImage: "checkmark", tint: tint) {
                         state.record(kind, team: team, number: number)
                         dismiss()
                     }
                 }
                 .padding(.horizontal, 4)
-            }
-            .navigationTitle("记录事件")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
             }
         }
     }
