@@ -121,16 +121,19 @@ jobs:
           set -e
           RUN=${{ github.run_number }}
           IPA="$GITHUB_WORKSPACE/FootballReferee-Companion.ipa"
+          # 文件名带版本号:Pages 发 max-age=600,固定 URL 会让客户端拿到缓存旧包,
+          # 导致 AltStore 报 "downloaded version does not match the version specified by the source"
+          IPA_NAME="FootballReferee-Companion-$RUN.ipa"
           SIZE=$(wc -c < "$IPA" | tr -d ' ')
           BASE="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
           DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           cd "$GITHUB_WORKSPACE"
           mkdir -p pages
-          cp "$IPA" pages/FootballReferee-Companion.ipa
+          cp "$IPA" "pages/$IPA_NAME"
           cp altstore/icon.png pages/icon.png
-          python3 - "$BASE" "$RUN" "$SIZE" "$DATE" <<'PYEOF'
+          python3 - "$BASE" "$RUN" "$SIZE" "$DATE" "$IPA_NAME" <<'PYEOF'
           import json, sys
-          base, run, size, date = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+          base, run, size, date, ipa_name = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4], sys.argv[5]
           src = {
             "name": "足球裁判",
             "subtitle": "Apple Watch 足球裁判计时统计",
@@ -153,7 +156,7 @@ jobs:
                     "version": "1.0." + run,
                     "buildVersion": run,
                     "date": date,
-                    "downloadURL": base + "/FootballReferee-Companion.ipa",
+                    "downloadURL": base + "/" + ipa_name,
                     "size": size,
                     "minOSVersion": "16.0"
                   }
