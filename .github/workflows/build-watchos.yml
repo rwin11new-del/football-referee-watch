@@ -86,6 +86,21 @@ jobs:
           echo "--- ipa contents (watch embed check) ---"
           unzip -l "$GITHUB_WORKSPACE/FootballReferee-Companion.ipa" | grep -E "Watch/FootballRefereeWatch.app/(Info.plist|FootballRefereeWatch)$" || { echo "WATCH_EMBED_MISSING"; exit 1; }
           echo "WATCH_EMBED_OK"
+          # 伴侣关联键校验:缺任一个 iOS 都不会把 Watch/ 当作手表应用
+          python3 - "$GITHUB_WORKSPACE/FootballReferee-Companion.ipa" <<'PYEOF'
+          import plistlib, sys, zipfile
+          z = zipfile.ZipFile(sys.argv[1])
+          ios = plistlib.loads(z.read("Payload/FootballRefereeCompanion.app/Info.plist"))
+          watch = plistlib.loads(z.read("Payload/FootballRefereeCompanion.app/Watch/FootballRefereeWatch.app/Info.plist"))
+          ok = True
+          if "com.qwaoyin.FootballRefereeWatch" not in (ios.get("WKWatchAppIdentifiers") or []):
+              print("MISSING iOS WKWatchAppIdentifiers"); ok = False
+          if watch.get("WKCompanionAppBundleIdentifier") != "com.qwaoyin.FootballRefereeCompanion":
+              print("MISSING watch WKCompanionAppBundleIdentifier"); ok = False
+          if not ok:
+              sys.exit(1)
+          print("WK_COMPANION_KEYS_OK")
+          PYEOF
 
       - name: Package standalone watch app
         run: |
