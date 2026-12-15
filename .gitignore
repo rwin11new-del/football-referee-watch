@@ -1,0 +1,6 @@
+dist/
+FootballReferee/build/
+FootballReferee/Info.plist
+FootballReferee/FootballReferee.xcodeproj/
+*.zip
+.DS_Store
