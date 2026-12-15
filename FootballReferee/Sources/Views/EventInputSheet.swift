@@ -9,7 +9,6 @@ struct EventInputSheet: View {
 
     @State private var team: TeamSide = .home
     @State private var numberText = ""
-    @FocusState private var numberFocused: Bool
 
     private var number: Int? { Int(numberText) }
 
@@ -46,7 +45,6 @@ struct EventInputSheet: View {
                                     Text(state.name(of: side)).tag(side)
                                 }
                             }
-                            .pickerStyle(.segmented)
                         }
                     }
 
@@ -55,9 +53,7 @@ struct EventInputSheet: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("球员号码(可选)").font(.caption2).foregroundStyle(.secondary)
                             TextField("号码", text: $numberText)
-                                .keyboardType(.numberPad)
                                 .font(.system(size: 22, weight: .bold, design: .rounded))
-                                .focused($numberFocused)
                                 .multilineTextAlignment(.center)
                         }
                     }
@@ -70,7 +66,6 @@ struct EventInputSheet: View {
                 .padding(.horizontal, 4)
             }
             .navigationTitle("记录事件")
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }

@@ -69,6 +69,5 @@ struct ContentView: View {
             .padding(.horizontal, 4)
         }
         .navigationTitle("赛前设置")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

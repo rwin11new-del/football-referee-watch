@@ -12,6 +12,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Select latest Xcode
+        run: |
+          latest=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "Using: $latest"
+          sudo xcode-select -s "$latest/Contents/Developer"
+          xcodebuild -version
+          ls "$latest/Contents/Developer/Platforms/WatchOS.platform/Developer/SDKs/" || true
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
