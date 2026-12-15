@@ -10,7 +10,6 @@ struct EventsView: View {
                 EventRow(event: event)
             }
         }
-        .navigationTitle("事件统计")
     }
 }
 

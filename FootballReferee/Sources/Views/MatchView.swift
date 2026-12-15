@@ -28,7 +28,6 @@ struct MatchView: View {
             }
             .padding(.horizontal, 4)
         }
-        .navigationTitle(state.period.title)
         .sheet(item: $sheet) { s in
             EventInputSheet(kind: kind(of: s))
                 .environmentObject(state)
@@ -58,7 +57,6 @@ struct MatchView: View {
                     Text("\(state.homeScore)")
                         .font(.system(size: 30, weight: .bold, design: .rounded))
                         .foregroundStyle(.green)
-                        .contentTransition(.numericText())
                 }
                 Text(":")
                     .font(.system(size: 22, weight: .bold))
@@ -70,7 +68,6 @@ struct MatchView: View {
                     Text("\(state.awayScore)")
                         .font(.system(size: 30, weight: .bold, design: .rounded))
                         .foregroundStyle(.orange)
-                        .contentTransition(.numericText())
                 }
             }
             .frame(maxWidth: .infinity)
@@ -86,7 +83,6 @@ struct MatchView: View {
                     .font(.system(size: 38, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(state.isRunning ? .white : .secondary)
-                    .contentTransition(.numericText())
 
                 HStack(spacing: 6) {
                     Circle()

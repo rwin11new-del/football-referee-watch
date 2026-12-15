@@ -9,7 +9,7 @@ struct ContentView: View {
     @State private var started = false
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             if started {
                 MatchView()
             } else {
@@ -31,7 +31,6 @@ struct ContentView: View {
                             .font(.caption2).foregroundStyle(.secondary)
                         TextField("主队名称", text: $homeName)
                             .font(.system(.body, design: .rounded))
-                            .textInputAutocapitalization(.never)
                     }
                 }
 
@@ -41,7 +40,6 @@ struct ContentView: View {
                             .font(.caption2).foregroundStyle(.secondary)
                         TextField("客队名称", text: $awayName)
                             .font(.system(.body, design: .rounded))
-                            .textInputAutocapitalization(.never)
                     }
                 }
 
@@ -68,6 +66,5 @@ struct ContentView: View {
             }
             .padding(.horizontal, 4)
         }
-        .navigationTitle("赛前设置")
     }
 }
