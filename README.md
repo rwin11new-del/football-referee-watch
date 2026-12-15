@@ -40,6 +40,8 @@ CI 产出 `FootballReferee-Companion.ipa`(内嵌 `FootballRefereeCompanion.app/W
 
 ### 第 2 步:侧载到 iPhone
 
+**推荐:AltStore Source 在线安装**(见下文「AltStore Source」一节);传统方式:
+
 1. Windows 上安装 [Sideloadly](https://sideloadly.io) 或 AltStore,准备你的 Apple ID;
 2. 数据线连接 iPhone,把 `.ipa` 拖入工具,用 Apple ID 签名并安装到手机;
 3. 免费 Apple ID 签名 **7 天过期**,到期重新签一次(AltStore 连同一 Wi-Fi 可自动刷新)。
@@ -51,6 +53,16 @@ CI 产出 `FootballReferee-Companion.ipa`(内嵌 `FootballRefereeCompanion.app/W
 3. 若手表端提示无法安装(免费账号的 watch 描述文件存在不确定性),备选:
    - **借一台 Mac**:Xcode 打开工程,scheme 选 `FootballRefereeWatch`,直连安装到手表;
    - **云 Mac + 付费开发者账号 + TestFlight**(签名一年有效)。
+
+## AltStore Source(在线更新,推荐)
+
+CI 每次构建会自动:版本号递增(`1.0.<构建号>`)→ 把 ipa、`source.json`、图标发布到 GitHub Pages。
+手机 AltStore 添加 Source 后即可在线安装/更新"足球裁判",签名续签由 AltStore/AltServer 自动接管:
+
+- Source 地址:`https://rwin11new-del.github.io/football-referee-watch/source.json`
+- 用法:AltStore → Browse → 添加 Source → 安装"足球裁判" → 再用 Watch App 装到手表
+- 更新:仓库有新提交 → CI 发布新版本 → AltStore 的 My Apps 提示"有更新",点一下即升级
+- 完整 AltStore 配置(Windows 端 AltServer、自动续签、跨网络 Remote AltServer、故障排查):见本地 `E:\AltStore\README.md`
 
 ## 在 Mac 上编译(如有)
 
