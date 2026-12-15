@@ -1,4 +1,4 @@
-name: Build watchOS App
+name: Build Companion IPA
 
 on:
   push:
@@ -19,7 +19,6 @@ jobs:
           echo "Using: $latest"
           sudo xcode-select -s "$latest/Contents/Developer"
           xcodebuild -version
-          ls "$latest/Contents/Developer/Platforms/WatchOS.platform/Developer/SDKs/" || true
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -28,27 +27,62 @@ jobs:
         working-directory: FootballReferee
         run: xcodegen generate
 
-      - name: Build (unsigned)
+      - name: Build watchOS app
         working-directory: FootballReferee
         run: |
           xcodebuild build \
             -project FootballReferee.xcodeproj \
-            -scheme FootballReferee \
+            -scheme FootballRefereeWatch \
             -destination 'generic/platform=watchOS' \
             -configuration Release \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            -derivedDataPath build
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            -derivedDataPath build-watch
 
-      - name: Package .app
+      - name: Build iOS companion
+        working-directory: FootballReferee
         run: |
-          APP=$(find "$GITHUB_WORKSPACE/FootballReferee/build" -name "FootballReferee.app" -type d | head -1)
-          echo "Found app at: $APP"
-          (cd "$(dirname "$APP")" && zip -ry "$GITHUB_WORKSPACE/FootballReferee-unsigned.zip" "$(basename "$APP")")
+          xcodebuild build \
+            -project FootballReferee.xcodeproj \
+            -scheme FootballRefereeCompanion \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            -derivedDataPath build-ios
 
-      - name: Upload artifact
+      - name: Embed watch app & package IPA
+        run: |
+          set -e
+          WATCH_APP=$(find "$GITHUB_WORKSPACE/FootballReferee/build-watch" -name "FootballRefereeWatch.app" -type d | head -1)
+          IOS_APP=$(find "$GITHUB_WORKSPACE/FootballReferee/build-ios" -name "FootballRefereeCompanion.app" -type d | head -1)
+          echo "watch app: $WATCH_APP"
+          echo "ios app:   $IOS_APP"
+          test -n "$WATCH_APP"
+          test -n "$IOS_APP"
+          # 幂等嵌入:Xcode 若已自动嵌入则跳过
+          if [ ! -d "$IOS_APP/Watch/FootballRefereeWatch.app" ]; then
+            mkdir -p "$IOS_APP/Watch"
+            cp -R "$WATCH_APP" "$IOS_APP/Watch/"
+          fi
+          echo "--- iOS bundle structure ---"
+          ls "$IOS_APP"
+          ls "$IOS_APP/Watch"
+          STAGE=$(mktemp -d)
+          mkdir -p "$STAGE/Payload"
+          cp -R "$IOS_APP" "$STAGE/Payload/"
+          (cd "$STAGE" && zip -qry "$GITHUB_WORKSPACE/FootballReferee-Companion.ipa" Payload)
+          echo "--- ipa contents (watch embed check) ---"
+          unzip -l "$GITHUB_WORKSPACE/FootballReferee-Companion.ipa" | grep -E "Watch/FootballRefereeWatch.app/(Info.plist|FootballRefereeWatch)$" || { echo "WATCH_EMBED_MISSING"; exit 1; }
+          echo "WATCH_EMBED_OK"
+
+      - name: Package standalone watch app
+        run: |
+          WATCH_APP=$(find "$GITHUB_WORKSPACE/FootballReferee/build-watch" -name "FootballRefereeWatch.app" -type d | head -1)
+          (cd "$(dirname "$WATCH_APP")" && zip -qry "$GITHUB_WORKSPACE/FootballReferee-Watch-unsigned.zip" "$(basename "$WATCH_APP")")
+
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: FootballReferee-watchos
-          path: FootballReferee-unsigned.zip
+          name: FootballReferee-ipa
+          path: |
+            FootballReferee-Companion.ipa
+            FootballReferee-Watch-unsigned.zip

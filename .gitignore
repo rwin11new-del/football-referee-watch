@@ -1,6 +1,10 @@
 dist/
 FootballReferee/build/
+FootballReferee/build-watch/
+FootballReferee/build-ios/
 FootballReferee/Info.plist
+FootballReferee/CompanionInfo.plist
 FootballReferee/FootballReferee.xcodeproj/
 *.zip
+*.ipa
 .DS_Store
