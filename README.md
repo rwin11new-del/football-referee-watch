@@ -2,7 +2,7 @@
 
 运行在 Apple Watch 上的足球裁判辅助应用:比赛计时、进球统计(队伍 + 球员号码 + 时间)、红黄牌记录。
 界面遵循苹果设计语言:圆角卡片、玻璃质感材质(超薄膜 + 细描边,watchOS 26+ 系统自动呈现液态玻璃观感)。
-**系统要求:watchOS 26.0+**。
+**系统要求:watchOS 26.0+**(兼容 watchOS 27.x)。
 
 ## 功能
 
@@ -16,51 +16,41 @@
 
 ```
 FootballReferee/
-├── project.yml                  # XcodeGen 工程描述(CI 上自动生成 .xcodeproj)
-├── Info.plist                   # 由 XcodeGen 生成
+├── project.yml                  # XcodeGen:两个 target(watchOS 应用 + iOS 伴侣壳)
 ├── Assets.xcassets/
-└── Sources/
-    ├── FootballRefereeApp.swift # App 入口
-    ├── Models/
-    │   ├── MatchModel.swift     # 队伍/阶段/事件类型定义
-    │   └── MatchState.swift     # 计时与统计核心状态机
-    └── Views/
-        ├── ContentView.swift    # 赛前设置
-        ├── MatchView.swift      # 比赛主界面(计时+比分+录入)
-        ├── EventInputSheet.swift# 事件录入表单
-        ├── EventsView.swift     # 事件统计列表
-        └── GlassCard.swift      # 液态玻璃卡片/按钮组件
+├── Sources/                     # watchOS 主应用源码
+│   ├── FootballRefereeApp.swift
+│   ├── Models/(MatchModel / MatchState)
+│   └── Views/(ContentView / MatchView / EventInputSheet / EventsView / GlassCard)
+└── Companion/                   # iOS 伴侣壳:仅指引页,用于携带 watch 应用侧载
+    └── FootballRefereeCompanionApp.swift
 ```
 
-## 如何编译安装(无 Mac 方案)
+## 如何编译安装(无 Mac:iOS 伴侣包侧载)
 
-watchOS 应用必须用 Xcode 编译,本项目通过 **GitHub Actions 免费 macOS 编译机**完成,
-再在 Windows 上用 **Sideloadly / AltStore + 免费 Apple ID** 签名安装到手表。
+watchOS 独立应用无法从 Windows 直接安装。本项目用 **iOS 伴侣壳应用** 携带 watch 应用:
+CI 产出 `FootballReferee-Companion.ipa`(内嵌 `FootballRefereeCompanion.app/Watch/FootballRefereeWatch.app`)。
 
-### 第 1 步:推送到 GitHub 公开仓库
+### 第 1 步:下载编译产物
 
-```bash
-git remote add origin https://github.com/<你的用户名>/<仓库名>.git
-git push -u origin master
-```
+代码推送到 GitHub 公开仓库后 Actions 自动编译,在 Actions 页对应 run 下载 artifact **FootballReferee-ipa**:
 
-> 仓库需为 **Public**,否则 macOS 编译额度受限。
+- `FootballReferee-Companion.ipa` — 伴侣包(侧载用,主要产物)
+- `FootballReferee-Watch-unsigned.zip` — 独立 watch 应用(有 Mac 时可用)
 
-### 第 2 步:触发编译
+### 第 2 步:侧载到 iPhone
 
-推送后 `.github/workflows/build-watchos.yml` 自动运行(也可在 Actions 页手动触发)。
-完成后在 Run 页面下载 **FootballReferee-watchos** artifact(内含未签名 `FootballReferee.app`)。
+1. Windows 上安装 [Sideloadly](https://sideloadly.io) 或 AltStore,准备你的 Apple ID;
+2. 数据线连接 iPhone,把 `.ipa` 拖入工具,用 Apple ID 签名并安装到手机;
+3. 免费 Apple ID 签名 **7 天过期**,到期重新签一次(AltStore 连同一 Wi-Fi 可自动刷新)。
 
-### 第 3 步:Windows 上签名安装
+### 第 3 步:通过 Watch App 装到手表
 
-1. 安装 [Sideloadly](https://sideloadly.io)(或 AltStore),准备一个 Apple ID;
-2. 用数据线连接 iPhone(手表应用通过手机安装),打开 Sideloadly;
-3. 把解包出的 `FootballReferee.app` 拖入,Sideloadly 会用你的 Apple ID 重签名;
-4. 安装到 iPhone 后,打开 iPhone 上的 **Watch App → 通用**,手表会自动安装配套的 watchOS 应用;
-5. 首次需在手表「设置 → 通用 → VPN与设备管理」中信任开发者。
-
-> ⚠️ 免费 Apple ID 签名 **7 天过期**,到期后重新用 Sideloadly 签一次即可
-> (AltStore 在同一 Wi-Fi 下可自动重签)。若已付费开发者账号($99/年)则签一年。
+1. 打开 iPhone 上的「Watch」App →「我的手表」;
+2. 下滑到「可用应用」,找到「足球裁判」,点安装,手表会自动安装;
+3. 若手表端提示无法安装(免费账号的 watch 描述文件存在不确定性),备选:
+   - **借一台 Mac**:Xcode 打开工程,scheme 选 `FootballRefereeWatch`,直连安装到手表;
+   - **云 Mac + 付费开发者账号 + TestFlight**(签名一年有效)。
 
 ## 在 Mac 上编译(如有)
 
@@ -71,4 +61,5 @@ xcodegen generate
 open FootballReferee.xcodeproj
 ```
 
-选择你的手表设备直接 Run 即可。
+- Scheme `FootballRefereeWatch`:独立 watch 应用,直接 Run 到手表
+- Scheme `FootballRefereeCompanion`:iOS 伴侣壳(侧载携带 watch 应用用)
