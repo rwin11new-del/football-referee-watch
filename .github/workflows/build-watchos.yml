@@ -1,0 +1,46 @@
+name: Build watchOS App
+
+on:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: FootballReferee
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: FootballReferee
+        run: |
+          xcodebuild build \
+            -project FootballReferee.xcodeproj \
+            -scheme FootballReferee \
+            -destination 'generic/platform=watchOS' \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -derivedDataPath build
+
+      - name: Package .app
+        run: |
+          APP=$(find FootballReferee/build -name "FootballReferee.app" -type d | head -1)
+          echo "Found app at: $APP"
+          cd "$(dirname "$APP")"
+          zip -ry ../../FootballReferee-unsigned.zip "$(basename "$APP")"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FootballReferee-watchos
+          path: FootballReferee-unsigned.zip
