@@ -5,6 +5,11 @@ on:
     branches: [master, main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
 jobs:
   build:
     runs-on: macos-latest
@@ -22,6 +27,14 @@ jobs:
 
       - name: Install XcodeGen
         run: brew install xcodegen
+
+      - name: Bump version (run number)
+        working-directory: FootballReferee
+        run: |
+          RUN=${{ github.run_number }}
+          sed -i '' "s/CFBundleShortVersionString: \"1.0\"/CFBundleShortVersionString: \"1.0.${RUN}\"/g" project.yml
+          sed -i '' "s/CFBundleVersion: \"1\"/CFBundleVersion: \"${RUN}\"/g" project.yml
+          grep -nE "CFBundleShortVersionString|CFBundleVersion" project.yml
 
       - name: Generate Xcode project
         working-directory: FootballReferee
@@ -86,3 +99,66 @@ jobs:
           path: |
             FootballReferee-Companion.ipa
             FootballReferee-Watch-unsigned.zip
+
+      - name: Assemble AltStore source & Pages site
+        if: github.ref == 'refs/heads/master'
+        run: |
+          set -e
+          RUN=${{ github.run_number }}
+          IPA="$GITHUB_WORKSPACE/FootballReferee-Companion.ipa"
+          SIZE=$(wc -c < "$IPA" | tr -d ' ')
+          BASE="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p pages
+          cp "$IPA" pages/FootballReferee-Companion.ipa
+          cp altstore/icon.png pages/icon.png
+          python3 - "$BASE" "$RUN" "$SIZE" "$DATE" <<'PYEOF'
+          import json, sys
+          base, run, size, date = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+          src = {
+            "name": "足球裁判",
+            "subtitle": "Apple Watch 足球裁判计时统计",
+            "description": "在 Apple Watch 上运行的足球裁判应用:进球、红黄牌记录(队伍/时间/号码),半场计时,比分板。",
+            "iconURL": base + "/icon.png",
+            "tintColor": "#1B7A3E",
+            "website": "https://github.com/rwin11new-del/football-referee-watch",
+            "apps": [
+              {
+                "name": "足球裁判",
+                "bundleIdentifier": "com.qwaoyin.FootballRefereeCompanion",
+                "developerName": "Qwaoyin",
+                "subtitle": "Apple Watch 足球裁判计时统计",
+                "localizedDescription": "进球、红黄牌统计(队伍/时间/号码),半场计时与比分板,专为 Apple Watch 设计。",
+                "iconURL": base + "/icon.png",
+                "category": "utilities",
+                "appPermissions": {},
+                "versions": [
+                  {
+                    "version": "1.0." + run,
+                    "buildVersion": run,
+                    "date": date,
+                    "downloadURL": base + "/FootballReferee-Companion.ipa",
+                    "size": size,
+                    "minOSVersion": "16.0"
+                  }
+                ]
+              }
+            ],
+            "news": []
+          }
+          open("pages/source.json", "w", encoding="utf-8").write(json.dumps(src, ensure_ascii=False, indent=2))
+          PYEOF
+          echo "--- pages/source.json ---"
+          cat pages/source.json
+
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages
+
+      - name: Deploy to GitHub Pages
+        if: github.ref == 'refs/heads/master'
+        id: deployment
+        uses: actions/deploy-pages@v4
