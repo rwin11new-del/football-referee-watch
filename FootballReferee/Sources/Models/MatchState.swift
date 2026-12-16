@@ -21,9 +21,12 @@ final class MatchState: ObservableObject {
     /// 否则比赛中途无法"返回主页"再回来(视图状态会随导航丢失)。
     @Published var isStarted: Bool = false
 
-    /// 已累计的比赛时间(秒)。休息时冻结;进入下一阶段后继续累加,
-    /// 因此事件时间天然连续(90' 之后的加时都基于此)。
+    /// 当前阶段的比赛时间(秒)。**分段独立**:下半场、加时各自从 0 起算,
+    /// 不是全场累计。休息时冻结。
     @Published private(set) var matchTime: TimeInterval = 0
+
+    /// 各阶段被中断时的读数。计时分段独立,回退时选"不归零"就靠它续表。
+    private var elapsedByPeriod: [MatchPeriod: TimeInterval] = [:]
 
     private var timerCancellable: AnyCancellable?
     /// 上一次 tick 的本地时间,用于计算真实经过的秒数(避免 Timer 漂移累积误差)
@@ -95,13 +98,11 @@ final class MatchState: ObservableObject {
         lastTick = nil
     }
 
-    /// 当前阶段对应的截止比赛时间(秒);nil 表示该阶段不计时
-    var periodTarget: TimeInterval? {
-        switch period {
-        case .firstHalf:       return halfDuration
-        case .secondHalf:      return halfDuration * 2
-        case .extraFirstHalf:  return halfDuration * 2 + extraHalfDuration
-        case .extraSecondHalf: return halfDuration * 2 + extraHalfDuration * 2
+    /// 某阶段的时长(秒);休息/结束不计时,返回 nil
+    private func periodDuration(_ p: MatchPeriod) -> TimeInterval? {
+        switch p {
+        case .firstHalf, .secondHalf:      return halfDuration
+        case .extraFirstHalf, .extraSecondHalf: return extraHalfDuration
         case .halftime, .extraHalfTime, .fullTime:
             return nil
         }
@@ -113,43 +114,61 @@ final class MatchState: ObservableObject {
         lastTick = date
         matchTime += max(0, delta)
 
-        // 到达本半场时间自动切入休息。休息必须 stop():
-        // 时钟若跨过中场继续走,下半场会提前结束(上半场补时 3 分钟,
-        // 下半场就只剩 42 分钟),而且"上一阶段"回退到的时间点也对不上。
-        if let target = periodTarget, matchTime >= target {
+        // 本段踢满自动切入下一阶段。休息必须 stop():时钟若跨过休息继续走,
+        // 下一段会从错误的读数起算。
+        if let d = periodDuration(period), matchTime >= d {
             switch period {
-            case .firstHalf:       period = .halftime; stop()
-            case .secondHalf:      period = .fullTime; stop()
-            case .extraFirstHalf:  period = .extraHalfTime; stop()
-            case .extraSecondHalf: period = .fullTime; stop()
+            case .firstHalf:       enterRest(.halftime)
+            case .secondHalf:      enterFullTime()
+            case .extraFirstHalf:  enterRest(.extraHalfTime)
+            case .extraSecondHalf: enterFullTime()
             default: break
             }
         }
     }
 
-    /// 手动进入下一阶段
+    // MARK: 阶段切换的内部原语
+    //
+    // 计时是**分段**的:每个计时段都从 0 起算,不是全场累计。
+    // 因此离开某段时要把它当时的读数记下来,"上一阶段"选"不归零"才能续上。
+
+    /// 记下当前段被中断时的读数
+    private func rememberElapsed() {
+        elapsedByPeriod[period] = matchTime
+    }
+
+    /// 切入休息段:停表,读数冻结(留给"上一阶段"续表用)
+    private func enterRest(_ p: MatchPeriod) {
+        rememberElapsed()
+        period = p
+        stop()
+    }
+
+    /// 切入全场结束
+    private func enterFullTime() {
+        rememberElapsed()
+        period = .fullTime
+        stop()
+    }
+
+    /// 切入一个计时段:计时从 0 开始(裁判要求下半场/加时各自从 0 计)
+    private func enterPlaying(_ p: MatchPeriod) {
+        rememberElapsed()
+        period = p
+        matchTime = 0
+        start()
+    }
+
+    /// 手动进入下一阶段。进入计时段时计时从 0 开始。
     func advancePeriod() {
         switch period {
-        case .firstHalf:
-            period = .halftime
-            stop()
-        case .halftime:
-            period = .secondHalf
-            start()
-        case .secondHalf:
-            period = .fullTime
-            stop()
-        case .extraFirstHalf:
-            period = .extraHalfTime
-            stop()
-        case .extraHalfTime:
-            period = .extraSecondHalf
-            start()
-        case .extraSecondHalf:
-            period = .fullTime
-            stop()
-        case .fullTime:
-            break
+        case .firstHalf:       enterRest(.halftime)
+        case .halftime:        enterPlaying(.secondHalf)
+        case .secondHalf:      enterFullTime()
+        case .extraFirstHalf:  enterRest(.extraHalfTime)
+        case .extraHalfTime:   enterPlaying(.extraSecondHalf)
+        case .extraSecondHalf: enterFullTime()
+        case .fullTime:        break
         }
     }
 
@@ -165,31 +184,19 @@ final class MatchState: ObservableObject {
         return [.firstHalf, .halftime, .secondHalf]
     }
 
-    /// 某阶段的起始比赛时间(秒)。中场停表后时钟冻在该阶段起点,
-    /// 因此回退只要把时钟拨回这个点即可,不需要额外的偏移量。
-    private func periodStartTime(_ p: MatchPeriod) -> TimeInterval {
-        switch p {
-        case .firstHalf:       return 0
-        case .halftime:        return halfDuration
-        case .secondHalf:      return halfDuration
-        case .extraFirstHalf:  return halfDuration * 2
-        case .extraHalfTime:   return halfDuration * 2
-        case .extraSecondHalf: return halfDuration * 2 + extraHalfDuration
-        case .fullTime:        return matchTime
-        }
-    }
-
     /// 回到上一阶段。误触"下一阶段"后用来纠正。
     ///
-    /// 时钟会一并拨回该阶段的起点 —— 这是刻意的:只改阶段名而留着时钟,
-    /// 会立刻被 tick 的自动推进弹回下一阶段(时钟已越过该阶段终点)。
-    /// 已记录的事件不受影响,它们各自存着发生时的时间。
-    func retreatPeriod() {
+    /// - Parameter zeroClock: true 计时归零;false 接着该段上次中断的读数续表。
+    ///   计时是分段独立的,所以这里必须问 —— 只改阶段名而留着当前读数,
+    ///   读数就落到了错误的段上。
+    ///   已记录的事件不受影响,它们各自存着发生时的时间和阶段。
+    func retreatPeriod(zeroClock: Bool) {
         guard let idx = periodSequence.firstIndex(of: period), idx > 0 else { return }
         let target = periodSequence[idx - 1]
+        rememberElapsed()
         stop()
         period = target
-        matchTime = periodStartTime(target)
+        matchTime = zeroClock ? 0 : (elapsedByPeriod[target] ?? 0)
     }
 
     /// 能否回退(用于禁用按钮)。
@@ -204,8 +211,7 @@ final class MatchState: ObservableObject {
 
     /// 裁判直接吹全场结束,不必逐段点"下一阶段"
     func endMatch() {
-        period = .fullTime
-        stop()
+        enterFullTime()
     }
 
     // MARK: 阶段切换(裁判自主选择)
@@ -214,17 +220,17 @@ final class MatchState: ObservableObject {
     /// .fullTime 后,退出点球会卡在"全场结束"再也开不了表。
     private var periodBeforePhase: MatchPeriod?
 
-    /// 进入加时赛:从 90' 继续,加时上下半场各 15 分钟
+    /// 进入加时赛:加时上下半场各自从 0 计
     func beginExtraTime() {
         guard phase == .regulation else { return }
         periodBeforePhase = period
         phase = .extraTime
-        period = .extraFirstHalf
-        start()
+        enterPlaying(.extraFirstHalf)
     }
 
     /// 进入点球大战:停表,改记点球
     func beginShootout() {
+        rememberElapsed()
         periodBeforePhase = period
         phase = .shootout
         period = .fullTime
@@ -234,7 +240,11 @@ final class MatchState: ObservableObject {
     /// 回到常规阶段(撤销加时/点球)
     func endExtraOrShootout() {
         phase = .regulation
-        if let p = periodBeforePhase { period = p }
+        if let p = periodBeforePhase {
+            // 回到原阶段时接着它中断时的读数,不清零
+            matchTime = elapsedByPeriod[p] ?? 0
+            period = p
+        }
         periodBeforePhase = nil
     }
 
@@ -243,6 +253,7 @@ final class MatchState: ObservableObject {
     func reset() {
         stop()
         matchTime = 0
+        elapsedByPeriod.removeAll()
         phase = .regulation
         period = .firstHalf
         periodBeforePhase = nil
@@ -264,6 +275,7 @@ final class MatchState: ObservableObject {
                                playerNumber: number,
                                substituteNumber: substituteNumber,
                                matchTime: matchTime,
+                               period: period,
                                phase: phase)
         events.insert(event, at: 0) // 最新的排前面
 
@@ -289,16 +301,46 @@ final class MatchState: ObservableObject {
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 
-    /// 事件列表里的分钟标记,如 37'
-    func minuteLabel(for event: MatchEvent) -> String {
-        let m = Int(event.matchTime) / 60
-        return "\(m)'"
-    }
-
     /// 换人事件的摘要文字
     func substitutionLabel(_ event: MatchEvent) -> String {
         let out = event.playerNumber.map { "#\($0)" } ?? "?"
         let inn = event.substituteNumber.map { "#\($0)" } ?? "?"
         return "\(out) → \(inn)"
+    }
+
+    // MARK: 赛后统计
+
+    /// 四个计时段,按比赛顺序
+    private static let playingPeriods: [MatchPeriod] =
+        [.firstHalf, .secondHalf, .extraFirstHalf, .extraSecondHalf]
+
+    /// 实际踢过、且有读数的计时段(按比赛顺序)
+    var playedPeriods: [MatchPeriod] {
+        Self.playingPeriods.filter { elapsedByPeriod[$0] != nil }
+    }
+
+    /// 某一阶段的最终用时;没踢过返回 nil
+    func elapsed(for period: MatchPeriod) -> TimeInterval? {
+        elapsedByPeriod[period]
+    }
+
+    /// 半场用时展示。超出规定时长时按"规定+补时"记,
+    /// 例如 45 分钟的半场踢到 46 分 20 秒记作 45+1。
+    /// 没超时就直接给 mm:ss —— 那种情况下补时记法没有意义。
+    func halfTimeLabel(_ period: MatchPeriod) -> String {
+        guard let t = elapsed(for: period) else { return "—" }
+        let d = periodDuration(period) ?? 0
+        if d > 0, t > d {
+            // 向上取整:46:01 算补 1 分钟,不是补 0
+            let extra = Int(ceil((t - d) / 60))
+            return "\(Int(d / 60))+\(extra)"
+        }
+        let total = Int(t)
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+
+    /// 按类型筛事件
+    func events(of kind: EventKind) -> [MatchEvent] {
+        events.filter { $0.kind == kind }
     }
 }

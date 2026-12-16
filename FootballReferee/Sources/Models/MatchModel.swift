@@ -97,8 +97,11 @@ struct MatchEvent: Identifiable, Codable, Equatable {
     let playerNumber: Int?
     /// 仅换人使用:**上场**球员号码
     let substituteNumber: Int?
-    /// 事件发生时的比赛时间(秒,从开球算起,跨半场/加时累加)
+    /// 事件发生时的比赛时间(秒)。**分段独立**,与 MatchState.matchTime 同一口径
     let matchTime: TimeInterval
+    /// 事件发生在哪一段。计时分段后单看分钟会有歧义(上下半场都可能有 12'),
+    /// 必须带上段名才能读。
+    let period: MatchPeriod
     /// 事件发生的阶段,用于区分常规与加时
     let phase: MatchPhase
 
@@ -108,6 +111,7 @@ struct MatchEvent: Identifiable, Codable, Equatable {
          playerNumber: Int?,
          substituteNumber: Int? = nil,
          matchTime: TimeInterval,
+         period: MatchPeriod = .firstHalf,
          phase: MatchPhase = .regulation) {
         self.id = id
         self.kind = kind
@@ -115,15 +119,18 @@ struct MatchEvent: Identifiable, Codable, Equatable {
         self.playerNumber = playerNumber
         self.substituteNumber = substituteNumber
         self.matchTime = matchTime
+        self.period = period
         self.phase = phase
     }
 
     /// 形如 37' / 45+2' 的分钟展示。
     /// 只有 m >= 45 时才把秒数显示成补时,否则开场几秒会变成 "0+5"。
+    /// 加时段只有 15 分钟,够不到 45,所以补时按 15 判。
     var minuteLabel: String {
         let m = Int(matchTime) / 60
         let s = Int(matchTime) % 60
-        if m >= 45 && s > 0 { return "\(m)+\(s)" }
+        let threshold = (period == .extraFirstHalf || period == .extraSecondHalf) ? 15 : 45
+        if m >= threshold && s > 0 { return "\(m)+\(s)" }
         return "\(m)"
     }
 

@@ -41,6 +41,12 @@ private struct EventRow: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(event.minuteLabel)
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
+                // 计时分段后,下半场的 12' 和上下半场各自的 12' 必须能区分
+                if event.period != .firstHalf {
+                    Text(event.period.title)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
                 if event.phase != .regulation {
                     Text(event.phase.title)
                         .font(.system(size: 11))

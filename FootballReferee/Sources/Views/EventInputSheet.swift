@@ -35,7 +35,7 @@ struct EventInputSheet: View {
                             Text(kind.title)
                                 .font(.system(size: 20, weight: .bold, design: .rounded))
                                 .foregroundStyle(tint)
-                            Text("\(state.phase.title) · 比赛时间 \(Int(state.matchTime) / 60)'")
+                            Text("\(state.period.title) · \(state.clockString)")
                                 .font(.system(size: 13))
                                 .foregroundStyle(.secondary)
                         }

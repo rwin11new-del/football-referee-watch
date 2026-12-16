@@ -8,7 +8,9 @@ struct MatchView: View {
     @State private var confirmReset = false
     @State private var confirmHome = false
     @State private var confirmEnd = false
+    @State private var confirmRetreat = false
     @State private var showShootout = false
+    @State private var showSummary = false
 
     enum EventSheet: Identifiable {
         case goal
@@ -57,6 +59,10 @@ struct MatchView: View {
             ShootoutView()
                 .environmentObject(state)
         }
+        .sheet(isPresented: $showSummary) {
+            SummaryView()
+                .environmentObject(state)
+        }
         .alert("确定重置整场比赛?", isPresented: $confirmReset) {
             Button("重置", role: .destructive) { state.reset() }
             Button("取消", role: .cancel) {}
@@ -70,6 +76,13 @@ struct MatchView: View {
             Button("取消", role: .cancel) {}
         } message: {
             Text("比分和事件会保留,返回主页不会重置比赛。")
+        }
+        .alert("计时是否归零?", isPresented: $confirmRetreat) {
+            Button("归零") { state.retreatPeriod(zeroClock: true) }
+            Button("续表") { state.retreatPeriod(zeroClock: false) }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("归零:该段从 0 重新开始。续表:接着上次中断的时间继续。")
         }
         .alert("吹全场结束?", isPresented: $confirmEnd) {
             Button("结束比赛", role: .destructive) { state.endMatch() }
@@ -180,26 +193,39 @@ struct MatchView: View {
 
     private var fullTimeBanner: some View {
         GlassCard {
-            VStack(spacing: 8) {
-                HStack {
-                    Image(systemName: "flag.checkered")
-                    Text("全场结束")
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                }
-                Text("\(state.homeName) \(state.homeScore) : \(state.awayScore) \(state.awayName)")
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                if !state.kicks.isEmpty {
-                    Text("点球 \(state.shootoutScore(.home)) : \(state.shootoutScore(.away))")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.teal)
-                }
-                Text("共 \(state.events.count) 条事件 · \(state.clockString)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
+            Button {
+                showSummary = true
+            } label: {
+                bannerContent
             }
-            .frame(maxWidth: .infinity)
+            .buttonStyle(.pressable)
         }
+    }
+
+    private var bannerContent: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Image(systemName: "flag.checkered")
+                Text("全场结束")
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+            }
+            Text("\(state.homeName) \(state.homeScore) : \(state.awayScore) \(state.awayName)")
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+            if !state.kicks.isEmpty {
+                Text("点球 \(state.shootoutScore(.home)) : \(state.shootoutScore(.away))")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.teal)
+            }
+            HStack(spacing: 4) {
+                Text("查看重要事件")
+                    .font(.system(size: 12))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11))
+            }
+            .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: 操作按钮
@@ -239,7 +265,7 @@ struct MatchView: View {
             HStack(spacing: 10) {
                 PillButton(title: "上一阶段", systemImage: "backwards.fill",
                            tint: .purple, filled: false) {
-                    state.retreatPeriod()
+                    confirmRetreat = true
                 }
                 .disabled(!state.canRetreatPeriod)
                 .opacity(state.canRetreatPeriod ? 1 : 0.4)
@@ -276,6 +302,14 @@ struct MatchView: View {
                     state.undoLast()
                 }
             }
+            // 结束后给一个明确的入口,不指望裁判去点横幅
+            if state.period == .fullTime {
+                PillButton(title: "重要事件", systemImage: "list.bullet.rectangle",
+                           tint: .blue) {
+                    showSummary = true
+                }
+            }
+
             PillButton(title: "重置比赛", systemImage: "arrow.counterclockwise", tint: .red, filled: false) {
                 confirmReset = true
             }
