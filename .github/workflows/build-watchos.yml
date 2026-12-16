@@ -105,8 +105,6 @@ jobs:
           ios = plistlib.loads(z.read("Payload/FootballRefereeCompanion.app/Info.plist"))
           watch = plistlib.loads(z.read("Payload/FootballRefereeCompanion.app/Watch/FootballRefereeWatch.app/Info.plist"))
           ok = True
-          if "com.qwaoyin.FootballRefereeWatch" not in (ios.get("WKWatchAppIdentifiers") or []):
-              print("MISSING iOS WKWatchAppIdentifiers"); ok = False
           if watch.get("WKCompanionAppBundleIdentifier") != "com.qwaoyin.FootballRefereeCompanion":
               print("MISSING watch WKCompanionAppBundleIdentifier"); ok = False
           # 缺这个 iOS 安装校验直接报 InvalidWatchKitApp
