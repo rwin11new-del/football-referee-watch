@@ -20,40 +20,50 @@ struct ContentView: View {
 
     private var setupScreen: some View {
         ScrollView {
-            VStack(spacing: 10) {
+            VStack(spacing: UIDesign.sectionSpacing) {
                 Text("⚽ 足球裁判")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-                    .padding(.top, 4)
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .padding(.top, 8)
 
                 GlassCard {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
                         Text("主队")
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .font(.system(size: 13)).foregroundStyle(.secondary)
                         TextField("主队名称", text: $homeName)
-                            .font(.system(.body, design: .rounded))
+                            .font(.system(size: 18, design: .rounded))
+                    }
+                }
+
+                GlassCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("客队")
+                            .font(.system(size: 13)).foregroundStyle(.secondary)
+                        TextField("客队名称", text: $awayName)
+                            .font(.system(size: 18, design: .rounded))
                     }
                 }
 
                 GlassCard {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("客队")
-                            .font(.caption2).foregroundStyle(.secondary)
-                        TextField("客队名称", text: $awayName)
-                            .font(.system(.body, design: .rounded))
-                    }
-                }
-
-                GlassCard {
-                    VStack(alignment: .leading, spacing: 6) {
                         Text("半场时长(分钟)")
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .font(.system(size: 13)).foregroundStyle(.secondary)
                         Picker("时长", selection: $minutes) {
                             ForEach([15, 20, 30, 45], id: \.self) { m in
                                 Text("\(m) 分钟").tag(m)
                             }
                         }
                         .pickerStyle(.wheel)
-                        .frame(height: 70)
+                        .frame(height: 110)
+                    }
+                }
+
+                GlassCard(padding: 14) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("加时赛 / 点球大战")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        Text("开球后由裁判在场上自行决定是否进入,不必赛前确定。")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -64,7 +74,8 @@ struct ContentView: View {
                     withAnimation { started = true }
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, UIDesign.pagePadding)
+            .padding(.vertical, 8)
         }
     }
 }

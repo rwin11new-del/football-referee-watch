@@ -75,7 +75,12 @@ jobs:
               print("UNEXPECTED companion key left in iOS Info.plist"); sys.exit(1)
           if ios.get("CFBundleIdentifier") != "com.qwaoyin.FootballRefereeCompanion":
               print("UNEXPECTED bundle id:", ios.get("CFBundleIdentifier")); sys.exit(1)
-          print("IPA_OK standalone iOS app")
+          # 图标:必须有 Assets.car 且 Info.plist 指向它,否则主屏幕是空白图标
+          if not any(n.endswith("Assets.car") for n in names):
+              print("UNEXPECTED missing Assets.car"); sys.exit(1)
+          if not ios.get("CFBundleIconName"):
+              print("UNEXPECTED missing CFBundleIconName"); sys.exit(1)
+          print("IPA_OK standalone iOS app with icon")
           PYEOF
 
       - name: Upload artifacts

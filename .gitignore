@@ -8,3 +8,5 @@ FootballReferee/FootballReferee.xcodeproj/
 *.zip
 *.ipa
 .DS_Store
+sideloadlydaemon.log
+
