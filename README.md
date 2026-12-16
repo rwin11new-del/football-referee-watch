@@ -1,70 +1,94 @@
-# ⚽ 足球裁判计时统计(Apple Watch 版)
+# ⚽ 足球裁判计时统计（iPhone 版）
 
-运行在 Apple Watch 上的足球裁判辅助应用:比赛计时、进球统计(队伍 + 球员号码 + 时间)、红黄牌记录。
-界面遵循苹果设计语言:圆角卡片、玻璃质感材质(超薄膜 + 细描边,watchOS 26+ 系统自动呈现液态玻璃观感)。
-**系统要求:watchOS 26.0+**(兼容 watchOS 27.x)。
+足球裁判辅助应用：比赛计时、进球统计、红黄牌、换人记录、加时赛与点球大战、赛后重要事件总结。
+界面遵循苹果设计语言：圆角卡片、玻璃质感材质（超薄膜 + 细描边）。
+**系统要求：iOS 16.0+**
+
+> **为什么不是 Apple Watch 应用**
+> 侧载工具（AltStore / Sideloadly）**不签嵌套的 watch 应用** —— 嵌套的 provisioning
+> profile、capabilities、签名都不会被处理，Watch App 因此不提供安装入口。
+> 参见 altstoreio/AltStore 的 #1859、#684、#229（2020 年提出，至今 open）。
+> 因此本应用改为 iPhone 独立运行。
+> bundle id 仍沿用 `com.qwaoyin.FootballRefereeCompanion` 不改名：换名会消耗免费账号的
+> App ID 名额，且手机上旧的伴侣壳会被当成另一个应用留下。显示名仍是「足球裁判」。
 
 ## 功能
 
-- **比赛计时**:上半场 / 中场 / 下半场 / 全场结束,支持 15/20/30/45 分钟半场,点击时钟暂停/继续,到点自动切换阶段
-- **进球记录**:选择队伍、输入球员号码(可留空),自动记录比赛分钟数,比分实时累计
-- **红黄牌记录**:同上,按队伍和号码记录
-- **事件统计**:按时间倒序列出全部事件(进球/黄牌/红牌),支持撤销上一条
-- **赛前设置**:自定义主客队名称
+### 计时
+
+- **分段独立计时**：上半场 / 下半场 / 加时上 / 加时下 **各自从 0 起算**，不是全场累计
+- 支持 15 / 20 / 30 / 45 分钟半场（赛前选择），加时赛固定 15 分钟半场
+- 点击时钟暂停 / 继续；本段踢满自动切入下一阶段，休息时停表
+- **下一阶段**：进入下一计时段时计时自动归零
+- **上一阶段**：弹窗询问「计时是否归零？」—— 选 *归零* 从 0 开始，选 *续表* 接着该段
+  上次中断的读数继续（用于误触「下一阶段」后纠正）
+- **结束比赛**：直接吹全场结束，带确认弹窗
+- **返回主页**：退回赛前设置页，**比分和事件保留**，不清空
+
+### 记录
+
+- **进球**：队伍 + 球员号码 + 时间，比分实时累计
+- **红黄牌**：同上
+- **换人**：记录「下场号 → 上场号」
+- **加时赛 / 点球大战**：由裁判在场上自主决定是否进入，不必赛前确定
+- **点球大战记分**：逐轮记录每队进 / 失，可撤销最后一脚
+- **撤销**：回退上一条事件（进球会同步回滚比分）
+- **事件统计**：按时间倒序列出全部事件；分段计时后每条都带所在阶段，
+  避免上下半场各自的 12′ 无法区分
+
+### 赛后总结
+
+全场结束后可查看：
+
+- **各阶段用时** —— 超出规定时长时按「规定 + 补时」记，例如 45 分钟的半场踢到
+  46:20 记作 **45+1**；没超时则显示 mm:ss
+- **进球**、**红黄牌**、**换人** 逐条罗列
 
 ## 项目结构
 
 ```
 FootballReferee/
-├── project.yml                  # XcodeGen:两个 target(watchOS 应用 + iOS 伴侣壳)
+├── project.yml                  # XcodeGen 工程定义（单 target:iOS 应用）
 ├── Assets.xcassets/
-├── Sources/                     # watchOS 主应用源码
-│   ├── FootballRefereeApp.swift
-│   ├── Models/(MatchModel / MatchState)
-│   └── Views/(ContentView / MatchView / EventInputSheet / EventsView / GlassCard)
-└── Companion/                   # iOS 伴侣壳:仅指引页,用于携带 watch 应用侧载
-    └── FootballRefereeCompanionApp.swift
+│   └── AppIcon.appiconset/      # 1024×1024,无 alpha 通道
+└── Sources/
+    ├── FootballRefereeApp.swift
+    ├── Models/
+    │   ├── MatchModel.swift     # TeamSide / MatchPhase / MatchPeriod / EventKind / MatchEvent / PenaltyKick
+    │   └── MatchState.swift     # 计时状态机 + 事件 + 点球 + 赛后统计
+    └── Views/
+        ├── ContentView.swift         # 赛前设置 / 入口
+        ├── MatchView.swift           # 比赛主界面
+        ├── EventInputSheet.swift     # 事件录入
+        ├── EventsView.swift          # 事件统计列表
+        ├── ShootoutView.swift        # 点球大战记分
+        ├── SummaryView.swift         # 赛后重要事件总结
+        └── GlassCard.swift           # UIDesign 尺寸常量 + 玻璃卡片 + 胶囊按钮
 ```
 
-## 如何编译安装(无 Mac:iOS 伴侣包侧载)
+## 安装（无 Mac）
 
-watchOS 独立应用无法从 Windows 直接安装。本项目用 **iOS 伴侣壳应用** 携带 watch 应用:
-CI 产出 `FootballReferee-Companion.ipa`(内嵌 `FootballRefereeCompanion.app/Watch/FootballRefereeWatch.app`)。
+### 推荐：AltStore Source 在线安装
 
-### 第 1 步:下载编译产物
+CI 每次构建会自动：版本号递增（`1.0.<构建号>`）→ 把 ipa、`source.json`、图标发布到 GitHub Pages。
 
-代码推送到 GitHub 公开仓库后 Actions 自动编译,在 Actions 页对应 run 下载 artifact **FootballReferee-ipa**:
+- Source 地址：`https://rwin11new-del.github.io/football-referee-watch/source.json`
+- 用法：AltStore → Browse → 添加 Source → 安装「足球裁判」
+- 更新：仓库有新提交 → CI 发布新版本 → AltStore 的 My Apps 提示「有更新」，点一下即升级
+- 完整 AltStore 配置（Windows 端 AltServer、自动续签、跨网络 Remote AltServer、故障排查）：
+  见本地 `E:\AltStore\README.md`
 
-- `FootballReferee-Companion.ipa` — 伴侣包(侧载用,主要产物)
-- `FootballReferee-Watch-unsigned.zip` — 独立 watch 应用(有 Mac 时可用)
+### 备选：Sideloadly 手动侧载
 
-### 第 2 步:侧载到 iPhone
+1. 从 Actions 对应 run 下载 artifact **FootballReferee-ipa**，
+   或直接取 Pages 上的 `FootballReferee-Companion-<构建号>.ipa`；
+2. Windows 上安装 [Sideloadly](https://sideloadly.io)，准备你的 Apple ID；
+3. 数据线连接 iPhone，把 `.ipa` 拖入工具，签名并安装；
+4. 免费 Apple ID 签名 **7 天过期**，到期重新签一次（AltStore 连同一 Wi-Fi 可自动刷新）。
 
-**推荐:AltStore Source 在线安装**(见下文「AltStore Source」一节);传统方式:
+> 侧载后若主屏幕图标仍是空白，先删掉旧 app 再装 —— iOS 会缓存图标。
 
-1. Windows 上安装 [Sideloadly](https://sideloadly.io) 或 AltStore,准备你的 Apple ID;
-2. 数据线连接 iPhone,把 `.ipa` 拖入工具,用 Apple ID 签名并安装到手机;
-3. 免费 Apple ID 签名 **7 天过期**,到期重新签一次(AltStore 连同一 Wi-Fi 可自动刷新)。
-
-### 第 3 步:通过 Watch App 装到手表
-
-1. 打开 iPhone 上的「Watch」App →「我的手表」;
-2. 下滑到「可用应用」,找到「足球裁判」,点安装,手表会自动安装;
-3. 若手表端提示无法安装(免费账号的 watch 描述文件存在不确定性),备选:
-   - **借一台 Mac**:Xcode 打开工程,scheme 选 `FootballRefereeWatch`,直连安装到手表;
-   - **云 Mac + 付费开发者账号 + TestFlight**(签名一年有效)。
-
-## AltStore Source(在线更新,推荐)
-
-CI 每次构建会自动:版本号递增(`1.0.<构建号>`)→ 把 ipa、`source.json`、图标发布到 GitHub Pages。
-手机 AltStore 添加 Source 后即可在线安装/更新"足球裁判",签名续签由 AltStore/AltServer 自动接管:
-
-- Source 地址:`https://rwin11new-del.github.io/football-referee-watch/source.json`
-- 用法:AltStore → Browse → 添加 Source → 安装"足球裁判" → 再用 Watch App 装到手表
-- 更新:仓库有新提交 → CI 发布新版本 → AltStore 的 My Apps 提示"有更新",点一下即升级
-- 完整 AltStore 配置(Windows 端 AltServer、自动续签、跨网络 Remote AltServer、故障排查):见本地 `E:\AltStore\README.md`
-
-## 在 Mac 上编译(如有)
+## 在 Mac 上编译（如有）
 
 ```bash
 cd FootballReferee
@@ -73,5 +97,4 @@ xcodegen generate
 open FootballReferee.xcodeproj
 ```
 
-- Scheme `FootballRefereeWatch`:独立 watch 应用,直接 Run 到手表
-- Scheme `FootballRefereeCompanion`:iOS 伴侣壳(侧载携带 watch 应用用)
+Target 为 `FootballRefereeCompanion`（iPhone 应用）。

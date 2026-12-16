@@ -80,13 +80,16 @@ struct PillButton: View {
                 }
             }
         }
-        .buttonStyle(.pressable)
+        .buttonStyle(PressableStyle())
     }
 }
 
 // MARK: - 按压反馈按钮样式
 
-private struct PressableStyle: ButtonStyle {
+/// 注意:`.buttonStyle(.pressable)` 这种点语法只在部分调用点能推出重载,
+/// label 类型复杂时 Swift 会去 `PrimitiveButtonStyle` 上找而报错。
+/// 需要时写显式的 `PressableStyle()`。
+struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.94 : 1)
@@ -94,9 +97,6 @@ private struct PressableStyle: ButtonStyle {
     }
 }
 
-extension ButtonStyle where Self == PressableStyle {
-    static var pressable: PressableStyle { PressableStyle() }
-}
 
 // MARK: - 背景渐变(深色球场氛围)
 

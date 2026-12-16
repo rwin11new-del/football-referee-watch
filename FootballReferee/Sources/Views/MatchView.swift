@@ -198,7 +198,7 @@ struct MatchView: View {
             } label: {
                 bannerContent
             }
-            .buttonStyle(.pressable)
+            .buttonStyle(PressableStyle())
         }
     }
 
