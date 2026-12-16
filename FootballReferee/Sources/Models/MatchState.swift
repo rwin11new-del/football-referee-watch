@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import UIKit
 
 /// 裁判计时与事件统计的核心状态机
 @MainActor
@@ -27,6 +28,20 @@ final class MatchState: ObservableObject {
 
     /// 各阶段被中断时的读数。计时分段独立,回退时选"不归零"就靠它续表。
     private var elapsedByPeriod: [MatchPeriod: TimeInterval] = [:]
+
+    // MARK: 半场到点
+
+    /// 规定时间已到、等裁判决定补时还是结束
+    @Published var awaitingHalfTimeCall = false
+    /// 裁判已给当前段的补时(秒)
+    @Published private(set) var stoppageGranted: TimeInterval = 0
+    /// 本段是否已经弹过提示。给完补时后 awaitingHalfTimeCall 会变回 false,
+    /// 只靠它无法区分"还没到点"和"补时中",否则会立刻重复弹。
+    private var halfTimePrompted = false
+    /// 裁判关掉了提示但没做选择 —— 别再重复弹
+    private var halfTimeDismissed = false
+    /// 是否震动提示
+    @Published var hapticsEnabled: Bool = true
 
     private var timerCancellable: AnyCancellable?
     /// 上一次 tick 的本地时间,用于计算真实经过的秒数(避免 Timer 漂移累积误差)
@@ -116,14 +131,51 @@ final class MatchState: ObservableObject {
 
         // 本段踢满自动切入下一阶段。休息必须 stop():时钟若跨过休息继续走,
         // 下一段会从错误的读数起算。
-        if let d = periodDuration(period), matchTime >= d {
-            switch period {
-            case .firstHalf:       enterRest(.halftime)
-            case .secondHalf:      enterFullTime()
-            case .extraFirstHalf:  enterRest(.extraHalfTime)
-            case .extraSecondHalf: enterFullTime()
-            default: break
-            }
+        guard let d = periodDuration(period) else { return }
+        if matchTime < d { return }
+
+        // 裁判关掉了提示:不再弹,也不再自动切阶段,由他用"下一阶段"收尾
+        if halfTimeDismissed { return }
+
+        // 第一次到规定时间:停表 + 震动,由裁判决定补时还是结束。
+        // 不直接切阶段 —— 补时多久只有裁判知道。
+        if !halfTimePrompted {
+            halfTimePrompted = true
+            stop()
+            awaitingHalfTimeCall = true
+            fireHalfTimeHaptic()
+            return
+        }
+
+        // 补时也踢满了,自动切下一阶段
+        if matchTime >= d + stoppageGranted {
+            advanceAfterHalf()
+        }
+    }
+
+    /// 半场到点的震动提示
+    private func fireHalfTimeHaptic() {
+        guard hapticsEnabled else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+
+    /// 清掉半场到点的待决状态
+    private func clearHalfTimeCall() {
+        awaitingHalfTimeCall = false
+        halfTimePrompted = false
+        halfTimeDismissed = false
+        stoppageGranted = 0
+    }
+
+    /// 规定时间到后,这一段该怎么收尾
+    private func advanceAfterHalf() {
+        clearHalfTimeCall()
+        switch period {
+        case .firstHalf:       enterRest(.halftime)
+        case .secondHalf:      enterFullTime()
+        case .extraFirstHalf:  enterRest(.extraHalfTime)
+        case .extraSecondHalf: enterFullTime()
+        default: break
         }
     }
 
@@ -139,6 +191,7 @@ final class MatchState: ObservableObject {
 
     /// 切入休息段:停表,读数冻结(留给"上一阶段"续表用)
     private func enterRest(_ p: MatchPeriod) {
+        clearHalfTimeCall()
         rememberElapsed()
         period = p
         stop()
@@ -146,6 +199,7 @@ final class MatchState: ObservableObject {
 
     /// 切入全场结束
     private func enterFullTime() {
+        clearHalfTimeCall()
         rememberElapsed()
         period = .fullTime
         stop()
@@ -153,10 +207,32 @@ final class MatchState: ObservableObject {
 
     /// 切入一个计时段:计时从 0 开始(裁判要求下半场/加时各自从 0 计)
     private func enterPlaying(_ p: MatchPeriod) {
+        clearHalfTimeCall()
         rememberElapsed()
         period = p
         matchTime = 0
         start()
+    }
+
+    // MARK: 半场到点后裁判的选择
+
+    /// 给当前段补时 N 分钟,继续踢
+    func grantStoppage(minutes: Int) {
+        guard awaitingHalfTimeCall else { return }
+        stoppageGranted += TimeInterval(minutes * 60)
+        awaitingHalfTimeCall = false
+        start()
+    }
+
+    /// 裁判确认这一段就此结束
+    func endHalf() {
+        advanceAfterHalf()
+    }
+
+    /// 关掉提示但不做选择 —— 时钟停在到点处,裁判自行用"下一阶段"收尾
+    func dismissHalfTimeCall() {
+        awaitingHalfTimeCall = false
+        halfTimeDismissed = true
     }
 
     /// 手动进入下一阶段。进入计时段时计时从 0 开始。
@@ -193,6 +269,7 @@ final class MatchState: ObservableObject {
     func retreatPeriod(zeroClock: Bool) {
         guard let idx = periodSequence.firstIndex(of: period), idx > 0 else { return }
         let target = periodSequence[idx - 1]
+        clearHalfTimeCall()
         rememberElapsed()
         stop()
         period = target
@@ -230,6 +307,7 @@ final class MatchState: ObservableObject {
 
     /// 进入点球大战:停表,改记点球
     func beginShootout() {
+        clearHalfTimeCall()
         rememberElapsed()
         periodBeforePhase = period
         phase = .shootout
@@ -254,6 +332,7 @@ final class MatchState: ObservableObject {
         stop()
         matchTime = 0
         elapsedByPeriod.removeAll()
+        clearHalfTimeCall()
         phase = .regulation
         period = .firstHalf
         periodBeforePhase = nil

@@ -77,6 +77,16 @@ struct MatchView: View {
         } message: {
             Text("比分和事件会保留,返回主页不会重置比赛。")
         }
+        // 规定时间到:震动提示后由裁判决定补时还是结束
+        .alert("半场时间到", isPresented: $state.awaitingHalfTimeCall) {
+            Button("+1 分钟") { state.grantStoppage(minutes: 1) }
+            Button("+2 分钟") { state.grantStoppage(minutes: 2) }
+            Button("+3 分钟") { state.grantStoppage(minutes: 3) }
+            Button("结束半场") { state.endHalf() }
+            Button("关掉提示", role: .cancel) { state.dismissHalfTimeCall() }
+        } message: {
+            Text("\(state.period.title)已踢满 \(state.clockString)。补时多久,还是就此结束?")
+        }
         .alert("计时是否归零?", isPresented: $confirmRetreat) {
             Button("归零") { state.retreatPeriod(zeroClock: true) }
             Button("续表") { state.retreatPeriod(zeroClock: false) }
@@ -179,6 +189,12 @@ struct MatchView: View {
                     Text(state.period.title)
                         .font(.system(size: 15, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
+                    // 裁判给的补时
+                    if state.stoppageGranted > 0 {
+                        Text("+\(Int(state.stoppageGranted / 60))")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.orange)
+                    }
                 }
                 Text("点击时钟 \(state.isRunning ? "暂停" : "继续")")
                     .font(.system(size: 12))

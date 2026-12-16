@@ -66,6 +66,19 @@ struct ContentView: View {
                     }
                 }
 
+                GlassCard(padding: 14) {
+                    Toggle(isOn: $state.hapticsEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("半场到点震动")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            Text("踢满规定时间时震动,再由你决定补时或结束。")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .tint(.green)
+                }
+
                 if inProgress {
                     // 比赛中途返回主页:别用设置页的默认值覆盖已有数据
                     PillButton(title: "返回比赛", systemImage: "arrow.left", tint: .blue) {
