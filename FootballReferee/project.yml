@@ -47,8 +47,9 @@ targets:
         CFBundleDisplayName: 足球裁判
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
-        # 声明嵌入的 watch 应用,iOS 才不会把 Watch/ 目录当成无主文件
-        WKWatchAppIdentifiers:
-          - com.qwaoyin.FootballRefereeWatch
+        # iOS 端【不需要】声明嵌入的 watch 应用:
+        # installd 是扫描 Watch/ 目录找到它的(报错原文 "Found WatchKit 2.0 app at ..."),
+        # 而 WKWatchAppIdentifiers 这个键在 GitHub 代码搜索中零命中 —— 不存在,已移除。
+        # 真实必需键只有 watch 端的 WKWatchKitApp,由 CI 打包阶段注入。
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
