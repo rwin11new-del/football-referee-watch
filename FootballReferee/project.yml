@@ -36,5 +36,9 @@ targets:
         CFBundleDisplayName: 足球裁判
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
+        # 指向资产目录里的 AppIcon。Xcode 不会仅凭
+        # ASSETCATALOG_COMPILER_APPICON_NAME 自动写入这个键(CI 实测缺失),
+        # 缺它时 Assets.car 里虽有图标,主屏幕仍是空白。
+        CFBundleIconName: AppIcon
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
