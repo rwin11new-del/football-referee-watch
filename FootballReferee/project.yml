@@ -2,7 +2,6 @@ name: FootballReferee
 options:
   bundleIdPrefix: com.qwaoyin
   deploymentTarget:
-    watchOS: "26.0"
     iOS: "16.0"
   createIntermediateGroups: true
 
@@ -11,45 +10,28 @@ settings:
     SWIFT_VERSION: "5"
 
 targets:
-  # watchOS 主应用(裁判计时统计)
-  FootballRefereeWatch:
-    type: application
-    platform: watchOS
-    sources:
-      - Sources
-      - Assets.xcassets
-    info:
-      path: Info.plist
-      properties:
-        CFBundleDisplayName: 足球裁判
-        CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "1"
-        # 注意:这里【不能】写 WKWatchKitApp: true。
-        # 那会让 Xcode 把本 target 当嵌入型 WatchKit 应用,进而强制要求
-        # bundle id 以父应用开头(当前不满足)→ 构建直接失败(exit 65)。
-        # 该键由 CI 在打包阶段注入,见 build-watchos.yml。
-        # 指回 iOS 伴侣壳,iOS 才会把本 target 识别为手表应用
-        WKCompanionAppBundleIdentifier: com.qwaoyin.FootballRefereeCompanion
-        UILaunchScreen: {}
-        ITSAppUsesNonExemptEncryption: false
-
-  # iOS 伴侣壳:携带 watch 应用,供侧载后从 Watch App 安装到手表
+  # 足球裁判:iPhone 独立应用
+  #
+  # 为什么不是 Apple Watch 应用:
+  # 侧载工具(AltStore/Sideloadly)不签嵌套的 watch 应用 —— 嵌套的 provisioning
+  # profile、capabilities、签名都不会被处理,Watch App 因此不提供安装。
+  # 见 altstoreio/AltStore#1859(完整实现方案)、#684、#229,三个 issue 从 2020 年
+  # 挂到 2026 年仍 open。所以改成 iPhone 独立运行。
+  #
+  # bundle id 沿用 com.qwaoyin.FootballRefereeCompanion 不改名:
+  # 换名会消耗免费账号的 App ID 名额,且手机上旧的伴侣壳会被当成另一个应用留下。
+  # 显示名仍是"足球裁判",用户看不到 bundle id。
   FootballRefereeCompanion:
     type: application
     platform: iOS
-    dependencies:
-      - target: FootballRefereeWatch
     sources:
-      - Companion
+      - Sources
+      - Assets.xcassets
     info:
       path: CompanionInfo.plist
       properties:
         CFBundleDisplayName: 足球裁判
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
-        # iOS 端【不需要】声明嵌入的 watch 应用:
-        # installd 是扫描 Watch/ 目录找到它的(报错原文 "Found WatchKit 2.0 app at ..."),
-        # 而 WKWatchAppIdentifiers 这个键在 GitHub 代码搜索中零命中 —— 不存在,已移除。
-        # 真实必需键只有 watch 端的 WKWatchKitApp,由 CI 打包阶段注入。
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
