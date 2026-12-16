@@ -17,6 +17,9 @@ final class MatchState: ObservableObject {
     @Published var period: MatchPeriod = .firstHalf
     /// 比赛时钟是否走动
     @Published var isRunning: Bool = false
+    /// 是否已开球。放在状态里而不是视图的 @State,
+    /// 否则比赛中途无法"返回主页"再回来(视图状态会随导航丢失)。
+    @Published var isStarted: Bool = false
 
     /// 已累计的比赛时间(秒)。休息时冻结;进入下一阶段后继续累加,
     /// 因此事件时间天然连续(90' 之后的加时都基于此)。
@@ -110,12 +113,14 @@ final class MatchState: ObservableObject {
         lastTick = date
         matchTime += max(0, delta)
 
-        // 到达本半场时间自动切入休息
+        // 到达本半场时间自动切入休息。休息必须 stop():
+        // 时钟若跨过中场继续走,下半场会提前结束(上半场补时 3 分钟,
+        // 下半场就只剩 42 分钟),而且"上一阶段"回退到的时间点也对不上。
         if let target = periodTarget, matchTime >= target {
             switch period {
-            case .firstHalf:       period = .halftime
+            case .firstHalf:       period = .halftime; stop()
             case .secondHalf:      period = .fullTime; stop()
-            case .extraFirstHalf:  period = .extraHalfTime
+            case .extraFirstHalf:  period = .extraHalfTime; stop()
             case .extraSecondHalf: period = .fullTime; stop()
             default: break
             }
@@ -127,6 +132,7 @@ final class MatchState: ObservableObject {
         switch period {
         case .firstHalf:
             period = .halftime
+            stop()
         case .halftime:
             period = .secondHalf
             start()
@@ -135,6 +141,7 @@ final class MatchState: ObservableObject {
             stop()
         case .extraFirstHalf:
             period = .extraHalfTime
+            stop()
         case .extraHalfTime:
             period = .extraSecondHalf
             start()
@@ -146,11 +153,71 @@ final class MatchState: ObservableObject {
         }
     }
 
+    // MARK: 阶段推进 / 回退
+
+    /// 当前阶段序列(不含全场结束)。加时与否决定序列长度,
+    /// "下一阶段/上一阶段"都沿它线性走。
+    private var periodSequence: [MatchPeriod] {
+        if phase == .extraTime {
+            return [.firstHalf, .halftime, .secondHalf,
+                    .extraFirstHalf, .extraHalfTime, .extraSecondHalf]
+        }
+        return [.firstHalf, .halftime, .secondHalf]
+    }
+
+    /// 某阶段的起始比赛时间(秒)。中场停表后时钟冻在该阶段起点,
+    /// 因此回退只要把时钟拨回这个点即可,不需要额外的偏移量。
+    private func periodStartTime(_ p: MatchPeriod) -> TimeInterval {
+        switch p {
+        case .firstHalf:       return 0
+        case .halftime:        return halfDuration
+        case .secondHalf:      return halfDuration
+        case .extraFirstHalf:  return halfDuration * 2
+        case .extraHalfTime:   return halfDuration * 2
+        case .extraSecondHalf: return halfDuration * 2 + extraHalfDuration
+        case .fullTime:        return matchTime
+        }
+    }
+
+    /// 回到上一阶段。误触"下一阶段"后用来纠正。
+    ///
+    /// 时钟会一并拨回该阶段的起点 —— 这是刻意的:只改阶段名而留着时钟,
+    /// 会立刻被 tick 的自动推进弹回下一阶段(时钟已越过该阶段终点)。
+    /// 已记录的事件不受影响,它们各自存着发生时的时间。
+    func retreatPeriod() {
+        guard let idx = periodSequence.firstIndex(of: period), idx > 0 else { return }
+        let target = periodSequence[idx - 1]
+        stop()
+        period = target
+        matchTime = periodStartTime(target)
+    }
+
+    /// 能否回退(用于禁用按钮)。
+    /// 全场结束不在 periodSequence 里,因此结束时不可回退 ——
+    /// 从全场结束退回下半场必然要把时钟从 90' 倒拨回 45',
+    /// 那是不可接受的破坏;要重来请用"重置比赛"。
+    /// "结束比赛"本身有确认弹窗,不会误触。
+    var canRetreatPeriod: Bool {
+        guard let idx = periodSequence.firstIndex(of: period) else { return false }
+        return idx > 0
+    }
+
+    /// 裁判直接吹全场结束,不必逐段点"下一阶段"
+    func endMatch() {
+        period = .fullTime
+        stop()
+    }
+
     // MARK: 阶段切换(裁判自主选择)
+
+    /// 进入加时/点球前的阶段。退出时还原 —— 否则点球把 period 设成
+    /// .fullTime 后,退出点球会卡在"全场结束"再也开不了表。
+    private var periodBeforePhase: MatchPeriod?
 
     /// 进入加时赛:从 90' 继续,加时上下半场各 15 分钟
     func beginExtraTime() {
         guard phase == .regulation else { return }
+        periodBeforePhase = period
         phase = .extraTime
         period = .extraFirstHalf
         start()
@@ -158,6 +225,7 @@ final class MatchState: ObservableObject {
 
     /// 进入点球大战:停表,改记点球
     func beginShootout() {
+        periodBeforePhase = period
         phase = .shootout
         period = .fullTime
         stop()
@@ -166,6 +234,8 @@ final class MatchState: ObservableObject {
     /// 回到常规阶段(撤销加时/点球)
     func endExtraOrShootout() {
         phase = .regulation
+        if let p = periodBeforePhase { period = p }
+        periodBeforePhase = nil
     }
 
     // MARK: 重置
@@ -175,6 +245,7 @@ final class MatchState: ObservableObject {
         matchTime = 0
         phase = .regulation
         period = .firstHalf
+        periodBeforePhase = nil
         homeScore = 0
         awayScore = 0
         events.removeAll()

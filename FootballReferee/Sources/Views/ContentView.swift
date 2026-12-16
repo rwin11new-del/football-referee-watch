@@ -6,11 +6,10 @@ struct ContentView: View {
     @State private var homeName = ""
     @State private var awayName = ""
     @State private var minutes = 45
-    @State private var started = false
 
     var body: some View {
         NavigationView {
-            if started {
+            if state.isStarted {
                 MatchView()
             } else {
                 setupScreen
@@ -67,15 +66,38 @@ struct ContentView: View {
                     }
                 }
 
-                PillButton(title: "开球", systemImage: "play.fill", tint: .green) {
-                    state.homeName = homeName.isEmpty ? "主队" : homeName
-                    state.awayName = awayName.isEmpty ? "客队" : awayName
-                    state.halfDuration = TimeInterval(minutes * 60)
-                    withAnimation { started = true }
+                if inProgress {
+                    // 比赛中途返回主页:别用设置页的默认值覆盖已有数据
+                    PillButton(title: "返回比赛", systemImage: "arrow.left", tint: .blue) {
+                        withAnimation { state.isStarted = true }
+                    }
+                } else {
+                    PillButton(title: "开球", systemImage: "play.fill", tint: .green) {
+                        state.homeName = homeName.isEmpty ? "主队" : homeName
+                        state.awayName = awayName.isEmpty ? "客队" : awayName
+                        state.halfDuration = TimeInterval(minutes * 60)
+                        withAnimation { state.isStarted = true }
+                    }
                 }
             }
             .padding(.horizontal, UIDesign.pagePadding)
             .padding(.vertical, 8)
         }
+        .onAppear {
+            // 只在"比赛中途返回"时回填,免得 app 切回前台就把还没开球时
+            // 已经输入的队伍名清掉
+            guard inProgress else { return }
+            homeName = state.homeName == "主队" ? "" : state.homeName
+            awayName = state.awayName == "客队" ? "" : state.awayName
+            minutes = max(1, Int(state.halfDuration / 60))
+        }
+    }
+
+    /// 是否已有比赛在进行(用于区分"开球"和"返回比赛")
+    private var inProgress: Bool {
+        state.period != .firstHalf
+            || !state.events.isEmpty
+            || state.homeScore != 0
+            || state.awayScore != 0
     }
 }

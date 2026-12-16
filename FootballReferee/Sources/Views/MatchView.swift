@@ -6,6 +6,8 @@ struct MatchView: View {
 
     @State private var sheet: EventSheet? = nil
     @State private var confirmReset = false
+    @State private var confirmHome = false
+    @State private var confirmEnd = false
     @State private var showShootout = false
 
     enum EventSheet: Identifiable {
@@ -27,11 +29,25 @@ struct MatchView: View {
                 phaseBanner
                 scoreBoard
                 clockCard
+                if state.period == .fullTime {
+                    fullTimeBanner
+                }
                 actionButtons
                 eventsPreview
             }
             .padding(.horizontal, UIDesign.pagePadding)
             .padding(.vertical, 8)
+        }
+        .navigationTitle("足球裁判")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button {
+                    confirmHome = true
+                } label: {
+                    Label("主页", systemImage: "house")
+                }
+            }
         }
         .sheet(item: $sheet) { s in
             EventInputSheet(kind: kind(of: s))
@@ -44,6 +60,22 @@ struct MatchView: View {
         .alert("确定重置整场比赛?", isPresented: $confirmReset) {
             Button("重置", role: .destructive) { state.reset() }
             Button("取消", role: .cancel) {}
+        }
+        .alert("返回主页?", isPresented: $confirmHome) {
+            Button("返回", role: .destructive) {
+                // 只退出比赛界面,不清数据 —— 回来还在
+                state.stop()
+                state.isStarted = false
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("比分和事件会保留,返回主页不会重置比赛。")
+        }
+        .alert("吹全场结束?", isPresented: $confirmEnd) {
+            Button("结束比赛", role: .destructive) { state.endMatch() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("时钟停表,进入全场结束。")
         }
     }
 
@@ -144,6 +176,32 @@ struct MatchView: View {
         .onTapGesture { state.toggleRunning() }
     }
 
+    // MARK: 全场结束横幅
+
+    private var fullTimeBanner: some View {
+        GlassCard {
+            VStack(spacing: 8) {
+                HStack {
+                    Image(systemName: "flag.checkered")
+                    Text("全场结束")
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                }
+                Text("\(state.homeName) \(state.homeScore) : \(state.awayScore) \(state.awayName)")
+                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                if !state.kicks.isEmpty {
+                    Text("点球 \(state.shootoutScore(.home)) : \(state.shootoutScore(.away))")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.teal)
+                }
+                Text("共 \(state.events.count) 条事件 · \(state.clockString)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
     // MARK: 操作按钮
 
     private var actionButtons: some View {
@@ -175,6 +233,23 @@ struct MatchView: View {
                 PillButton(title: "下一阶段", systemImage: "forward.fill", tint: .purple, filled: false) {
                     state.advancePeriod()
                 }
+            }
+
+            // 误触"下一阶段"后用来纠正;已到首段时禁用
+            HStack(spacing: 10) {
+                PillButton(title: "上一阶段", systemImage: "backwards.fill",
+                           tint: .purple, filled: false) {
+                    state.retreatPeriod()
+                }
+                .disabled(!state.canRetreatPeriod)
+                .opacity(state.canRetreatPeriod ? 1 : 0.4)
+
+                PillButton(title: "结束比赛", systemImage: "flag.checkered",
+                           tint: .red, filled: false) {
+                    confirmEnd = true
+                }
+                .disabled(state.period == .fullTime)
+                .opacity(state.period == .fullTime ? 0.4 : 1)
             }
 
             // 加时赛 / 点球大战:由裁判自主选择
