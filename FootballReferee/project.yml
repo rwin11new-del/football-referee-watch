@@ -24,6 +24,9 @@ targets:
         CFBundleDisplayName: 足球裁判
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
+        # 身份标记:缺它 iOS 安装校验报 InvalidWatchKitApp
+        # ("does not have a WKWatchKitApp or WKApplication key set to true")
+        WKWatchKitApp: true
         # 指回 iOS 伴侣壳,iOS 才会把本 target 识别为手表应用
         WKCompanionAppBundleIdentifier: com.qwaoyin.FootballRefereeCompanion
         UILaunchScreen: {}
