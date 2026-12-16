@@ -60,8 +60,7 @@ struct MatchView: View {
                 .environmentObject(state)
         }
         .sheet(isPresented: $showSummary) {
-            SummaryView()
-                .environmentObject(state)
+            SummaryView(summary: state)
         }
         .alert("确定重置整场比赛?", isPresented: $confirmReset) {
             Button("重置", role: .destructive) { state.reset() }
@@ -95,10 +94,15 @@ struct MatchView: View {
             Text("归零:该段从 0 重新开始。续表:接着上次中断的时间继续。")
         }
         .alert("吹全场结束?", isPresented: $confirmEnd) {
-            Button("结束比赛", role: .destructive) { state.endMatch() }
+            Button("结束比赛", role: .destructive) {
+                // 归档进赛事回顾,然后清场回主页 —— 下一场直接开球
+                state.endMatch()
+                state.reset()
+                state.isStarted = false
+            }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("时钟停表,进入全场结束。")
+            Text("结束后返回主页,本场总结存入赛事回顾。")
         }
     }
 
@@ -285,13 +289,6 @@ struct MatchView: View {
                 }
                 .disabled(!state.canRetreatPeriod)
                 .opacity(state.canRetreatPeriod ? 1 : 0.4)
-
-                PillButton(title: "结束比赛", systemImage: "flag.checkered",
-                           tint: .red, filled: false) {
-                    confirmEnd = true
-                }
-                .disabled(state.period == .fullTime)
-                .opacity(state.period == .fullTime ? 0.4 : 1)
             }
 
             // 加时赛 / 点球大战:由裁判自主选择
@@ -329,6 +326,14 @@ struct MatchView: View {
             PillButton(title: "重置比赛", systemImage: "arrow.counterclockwise", tint: .red, filled: false) {
                 confirmReset = true
             }
+
+            // 放在屏幕最下方:它是整场比赛的收尾动作,不该和录入按钮挤在一起
+            PillButton(title: "结束比赛", systemImage: "flag.checkered",
+                       tint: .red, filled: false) {
+                confirmEnd = true
+            }
+            .disabled(state.period == .fullTime)
+            .opacity(state.period == .fullTime ? 0.4 : 1)
         }
     }
 

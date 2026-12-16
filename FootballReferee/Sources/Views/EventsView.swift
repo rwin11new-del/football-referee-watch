@@ -1,16 +1,39 @@
 import SwiftUI
 
-/// 事件统计列表:按时间倒序展示进球/红黄牌/换人
+/// 事件统计列表:按时间倒序展示进球/红黄牌/换人。
+/// 左滑可取消误判的事件 —— 取消前弹窗确认,进球取消会同步扣分。
 struct EventsView: View {
     @EnvironmentObject var state: MatchState
+    /// 等裁判确认要取消的事件
+    @State private var pendingCancel: MatchEvent?
 
     var body: some View {
         List {
             ForEach(state.events) { event in
                 EventRow(event: event)
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) {
+                            pendingCancel = event
+                        } label: {
+                            Label("取消", systemImage: "xmark.circle")
+                        }
+                    }
             }
         }
         .navigationTitle("事件统计")
+        .alert("取消这条记录?", isPresented: Binding(
+            get: { pendingCancel != nil },
+            set: { if !$0 { pendingCancel = nil } }
+        )) {
+            Button("取消事件", role: .destructive) {
+                if let event = pendingCancel { state.cancelEvent(event) }
+                pendingCancel = nil
+            }
+            Button("保留", role: .cancel) { pendingCancel = nil }
+        } message: {
+            Text(pendingCancel.map { "撤销\($0.title)记录;若是进球,比分同步扣回。" }
+                ?? "撤销这条记录")
+        }
     }
 }
 

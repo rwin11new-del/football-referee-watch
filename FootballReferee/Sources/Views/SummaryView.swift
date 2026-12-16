@@ -1,25 +1,17 @@
 import SwiftUI
 
-/// 赛后总结:各阶段用时、进球、红黄牌、换人
-struct SummaryView: View {
-    @EnvironmentObject var state: MatchState
-    @Environment(\.dismiss) private var dismiss
+/// 总结内容:比分、各阶段用时、进球、红黄牌、换人。
+/// 赛后总结弹层和赛事回顾(归档比赛)共用这一套卡片。
+struct SummaryContent: View {
+    let summary: any MatchSummary
 
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: UIDesign.sectionSpacing) {
-                    scoreCard
-                    periodCard
-                    goalCard
-                    cardCard
-                    substitutionCard
-                    PillButton(title: "关闭", tint: .blue) { dismiss() }
-                }
-                .padding(.horizontal, UIDesign.pagePadding)
-                .padding(.vertical, 8)
-            }
-            .navigationTitle("比赛总结")
+        VStack(spacing: UIDesign.sectionSpacing) {
+            scoreCard
+            periodCard
+            goalCard
+            cardCard
+            substitutionCard
         }
     }
 
@@ -30,10 +22,10 @@ struct SummaryView: View {
             VStack(spacing: 4) {
                 Text("全场结束")
                     .font(.system(size: 13)).foregroundStyle(.secondary)
-                Text("\(state.homeName) \(state.homeScore) : \(state.awayScore) \(state.awayName)")
+                Text("\(summary.homeName) \(summary.homeScore) : \(summary.awayScore) \(summary.awayName)")
                     .font(.system(size: 24, weight: .bold, design: .rounded))
-                if !state.kicks.isEmpty {
-                    Text("点球 \(state.shootoutScore(.home)) : \(state.shootoutScore(.away))")
+                if !summary.kicks.isEmpty {
+                    Text("点球 \(summary.shootoutScore(.home)) : \(summary.shootoutScore(.away))")
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.teal)
                 }
@@ -49,16 +41,16 @@ struct SummaryView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("阶段用时")
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
-                if state.playedPeriods.isEmpty {
+                if summary.playedPeriods.isEmpty {
                     empty("无记录")
                 } else {
-                    ForEach(state.playedPeriods, id: \.rawValue) { p in
+                    ForEach(summary.playedPeriods, id: \.rawValue) { p in
                         HStack {
                             Text(p.title)
                                 .font(.system(size: 15, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text(state.halfTimeLabel(p))
+                            Text(summary.halfTimeLabel(p))
                                 .font(.system(size: 17, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                         }
@@ -72,7 +64,7 @@ struct SummaryView: View {
     // MARK: 进球
 
     private var goalCard: some View {
-        let list = state.events(of: .goal)
+        let list = summary.events(of: .goal)
         return sectionCard(title: "进球", count: list.count) {
             if list.isEmpty {
                 empty("无进球")
@@ -81,7 +73,7 @@ struct SummaryView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "figure.soccer")
                             .foregroundStyle(.green)
-                        Text("\(state.name(of: event.team)) \(numberSuffix(event.playerNumber))")
+                        Text("\(summary.name(of: event.team)) \(numberSuffix(event.playerNumber))")
                             .font(.system(size: 15, design: .rounded))
                         Spacer()
                         Text(event.minuteLabel)
@@ -96,7 +88,7 @@ struct SummaryView: View {
     // MARK: 红黄牌
 
     private var cardCard: some View {
-        let list = state.events(of: .yellowCard) + state.events(of: .redCard)
+        let list = summary.events(of: .yellowCard) + summary.events(of: .redCard)
         return sectionCard(title: "红黄牌", count: list.count) {
             if list.isEmpty {
                 empty("无牌")
@@ -105,7 +97,7 @@ struct SummaryView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "rectangle.portrait.fill")
                             .foregroundStyle(event.kind == .yellowCard ? .yellow : .red)
-                        Text("\(state.name(of: event.team)) \(numberSuffix(event.playerNumber))")
+                        Text("\(summary.name(of: event.team)) \(numberSuffix(event.playerNumber))")
                             .font(.system(size: 15, design: .rounded))
                         Spacer()
                         Text(event.title)
@@ -123,18 +115,18 @@ struct SummaryView: View {
     // MARK: 换人
 
     private var substitutionCard: some View {
-        let list = state.events(of: .substitution)
+        let list = summary.events(of: .substitution)
         return sectionCard(title: "换人", count: list.count) {
             if list.isEmpty {
                 empty("无换人")
             } else {
                 ForEach(list) { event in
                     HStack(spacing: 8) {
-                        Text(state.name(of: event.team))
+                        Text(summary.name(of: event.team))
                             .font(.system(size: 15, design: .rounded))
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text(state.substitutionLabel(event))
+                        Text(summary.substitutionLabel(event))
                             .font(.system(size: 15, weight: .medium, design: .rounded))
                         Text(event.minuteLabel)
                             .font(.system(size: 13))
@@ -185,6 +177,26 @@ struct SummaryView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
             }
+        }
+    }
+}
+
+/// 赛后总结弹层(读实时状态)
+struct SummaryView: View {
+    let summary: any MatchSummary
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(spacing: UIDesign.sectionSpacing) {
+                    SummaryContent(summary: summary)
+                    PillButton(title: "关闭", tint: .blue) { dismiss() }
+                }
+                .padding(.horizontal, UIDesign.pagePadding)
+                .padding(.vertical, 8)
+            }
+            .navigationTitle("比赛总结")
         }
     }
 }

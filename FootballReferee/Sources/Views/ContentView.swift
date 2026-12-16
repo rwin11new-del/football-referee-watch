@@ -79,6 +79,27 @@ struct ContentView: View {
                     .tint(.green)
                 }
 
+                // 赛事回顾:每场结束的比赛都归档在这里,可回看、可删除
+                NavigationLink {
+                    HistoryView()
+                } label: {
+                    GlassCard(padding: 14) {
+                        HStack {
+                            Image(systemName: "clock.arrow.circlepath")
+                            Text("赛事回顾")
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            Spacer()
+                            Text("\(state.history.count) 场")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+
                 if inProgress {
                     // 比赛中途返回主页:别用设置页的默认值覆盖已有数据
                     PillButton(title: "返回比赛", systemImage: "arrow.left", tint: .blue) {

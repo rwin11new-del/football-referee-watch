@@ -164,3 +164,86 @@ enum PenaltyResult: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String { self == .scored ? "进" : "失" }
 }
+
+// MARK: - 赛后总结的数据源
+
+/// 总结界面按这个协议渲染:MatchState(实时比赛)与 SavedMatch(已归档比赛)
+/// 都满足它,同一套卡片两处复用。
+protocol MatchSummary {
+    var homeName: String { get }
+    var awayName: String { get }
+    var homeScore: Int { get }
+    var awayScore: Int { get }
+    var phase: MatchPhase { get }
+    var kicks: [PenaltyKick] { get }
+    var events: [MatchEvent] { get }
+    /// 实际踢过、且有读数的计时段(按比赛顺序)
+    var playedPeriods: [MatchPeriod] { get }
+    func name(of team: TeamSide) -> String
+    func shootoutScore(_ team: TeamSide) -> Int
+    func substitutionLabel(_ event: MatchEvent) -> String
+    func halfTimeLabel(_ period: MatchPeriod) -> String
+    func events(of kind: EventKind) -> [MatchEvent]
+}
+
+extension MatchState: MatchSummary {}
+
+// MARK: - 已归档的比赛(赛事回顾)
+
+/// 全场结束时存档的快照。存的是当时的读数与时长 ——
+/// halfDuration 等赛后不可再改,补时记法(45+1)要靠存档时的时长算。
+struct SavedMatch: Identifiable, Codable, MatchSummary {
+    let id: UUID
+    let endedAt: Date
+    let homeName: String
+    let awayName: String
+    let homeScore: Int
+    let awayScore: Int
+    let phase: MatchPhase
+    let halfDuration: TimeInterval
+    let extraHalfDuration: TimeInterval
+    /// 各计时段被中断时的读数
+    let elapsed: [MatchPeriod: TimeInterval]
+    let events: [MatchEvent]
+    let kicks: [PenaltyKick]
+
+    func name(of team: TeamSide) -> String { team == .home ? homeName : awayName }
+
+    func shootoutScore(_ team: TeamSide) -> Int {
+        kicks.filter { $0.team == team && $0.result == .scored }.count
+    }
+
+    func substitutionLabel(_ event: MatchEvent) -> String {
+        let out = event.playerNumber.map { "#\($0)" } ?? "?"
+        let inn = event.substituteNumber.map { "#\($0)" } ?? "?"
+        return "\(out) → \(inn)"
+    }
+
+    private static let playingPeriods: [MatchPeriod] =
+        [.firstHalf, .secondHalf, .extraFirstHalf, .extraSecondHalf]
+
+    var playedPeriods: [MatchPeriod] {
+        Self.playingPeriods.filter { elapsed[$0] != nil }
+    }
+
+    /// 与 MatchState.halfTimeLabel 同口径:超时按"规定+补时"记
+    func halfTimeLabel(_ period: MatchPeriod) -> String {
+        guard let t = elapsed[period] else { return "—" }
+        let d: TimeInterval
+        switch period {
+        case .firstHalf, .secondHalf:            d = halfDuration
+        case .extraFirstHalf, .extraSecondHalf:  d = extraHalfDuration
+        default:                                 return "—"
+        }
+        if d > 0, t > d {
+            let extra = Int(ceil((t - d) / 60))
+            return "\(Int(d / 60))+\(extra)"
+        }
+        let total = Int(t)
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+
+    func events(of kind: EventKind) -> [MatchEvent] {
+        events.filter { $0.kind == kind }
+    }
+}

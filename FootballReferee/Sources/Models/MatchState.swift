@@ -197,12 +197,14 @@ final class MatchState: ObservableObject {
         stop()
     }
 
-    /// 切入全场结束
+    /// 切入全场结束。自动归档进"赛事回顾" ——
+    /// 无论是裁判点"结束比赛"还是时间自然走完,都算一场结束。
     private func enterFullTime() {
         clearHalfTimeCall()
         rememberElapsed()
         period = .fullTime
         stop()
+        archiveCurrentMatch()
     }
 
     /// 切入一个计时段:计时从 0 开始(裁判要求下半场/加时各自从 0 计)
@@ -286,8 +288,10 @@ final class MatchState: ObservableObject {
         return idx > 0
     }
 
-    /// 裁判直接吹全场结束,不必逐段点"下一阶段"
+    /// 裁判直接吹全场结束,不必逐段点"下一阶段"。
+    /// 已经全场结束时不再重复归档。
     func endMatch() {
+        guard period != .fullTime else { return }
         enterFullTime()
     }
 
@@ -341,6 +345,63 @@ final class MatchState: ObservableObject {
         events.removeAll()
         kicks.removeAll()
         lastTick = nil
+        currentArchiveID = nil
+    }
+
+    // MARK: 赛事回顾(已归档比赛)
+
+    /// 已结束并归档的比赛,最新在前。持久化到 UserDefaults。
+    @Published private(set) var history: [SavedMatch] = []
+    private static let historyKey = "savedMatches.v1"
+    /// 当前比赛的归档 id。常规时间结束后裁判又进加时、再次全场结束时,
+    /// 应该**更新同一条记录**而不是多出一条。
+    private var currentArchiveID: UUID?
+
+    init() {
+        loadHistory()
+    }
+
+    private func loadHistory() {
+        guard let data = UserDefaults.standard.data(forKey: Self.historyKey),
+              let list = try? JSONDecoder().decode([SavedMatch].self, from: data) else { return }
+        history = list
+    }
+
+    private func persistHistory() {
+        if let data = try? JSONEncoder().encode(history) {
+            UserDefaults.standard.set(data, forKey: Self.historyKey)
+        }
+    }
+
+    private func archiveCurrentMatch() {
+        let id = currentArchiveID ?? UUID()
+        currentArchiveID = id
+        let match = SavedMatch(id: id,
+                               endedAt: Date(),
+                               homeName: homeName,
+                               awayName: awayName,
+                               homeScore: homeScore,
+                               awayScore: awayScore,
+                               phase: phase,
+                               halfDuration: halfDuration,
+                               extraHalfDuration: extraHalfDuration,
+                               elapsed: elapsedByPeriod,
+                               events: events,
+                               kicks: kicks)
+        if let idx = history.firstIndex(where: { $0.id == id }) {
+            history[idx] = match
+        } else {
+            history.insert(match, at: 0)
+        }
+        persistHistory()
+    }
+
+    /// 删除一条归档记录。删的正是当前这场时清掉归档标记,
+    /// 免得裁判再"结束比赛"把它又归档回来。
+    func deleteHistoryMatch(id: UUID) {
+        history.removeAll { $0.id == id }
+        if currentArchiveID == id { currentArchiveID = nil }
+        persistHistory()
     }
 
     // MARK: 事件记录
@@ -363,13 +424,19 @@ final class MatchState: ObservableObject {
         }
     }
 
+    /// 取消某条已记录的事件(裁判误判时纠正)。
+    /// 进球被取消时比分要同步扣回 —— 否则事件列表和比分对不上。
+    func cancelEvent(_ event: MatchEvent) {
+        events.removeAll { $0.id == event.id }
+        if event.kind == .goal {
+            if event.team == .home, homeScore > 0 { homeScore -= 1 }
+            if event.team == .away, awayScore > 0 { awayScore -= 1 }
+        }
+    }
+
     func undoLast() {
         guard let last = events.first else { return }
-        events.removeFirst()
-        if last.kind == .goal {
-            if last.team == .home, homeScore > 0 { homeScore -= 1 }
-            if last.team == .away, awayScore > 0 { awayScore -= 1 }
-        }
+        cancelEvent(last)
     }
 
     // MARK: 格式化
