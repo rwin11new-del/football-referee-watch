@@ -79,6 +79,18 @@ jobs:
           echo "--- iOS bundle structure ---"
           ls "$IOS_APP"
           ls "$IOS_APP/Watch"
+          # 打包阶段注入 WKWatchKitApp:true —— 缺它 iOS 安装校验报 InvalidWatchKitApp。
+          # 不能写进 project.yml:那会让 Xcode 提前按嵌入型校验 bundle id 前缀而失败。
+          python3 - "$IOS_APP/Watch/FootballRefereeWatch.app/Info.plist" <<'PYEOF'
+          import plistlib, sys
+          p = sys.argv[1]
+          with open(p, "rb") as f:
+              d = plistlib.load(f)
+          d["WKWatchKitApp"] = True
+          with open(p, "wb") as f:
+              plistlib.dump(d, f, fmt=plistlib.FMT_BINARY)
+          print("injected WKWatchKitApp=True")
+          PYEOF
           STAGE=$(mktemp -d)
           mkdir -p "$STAGE/Payload"
           cp -R "$IOS_APP" "$STAGE/Payload/"
