@@ -97,6 +97,9 @@ jobs:
               print("MISSING iOS WKWatchAppIdentifiers"); ok = False
           if watch.get("WKCompanionAppBundleIdentifier") != "com.qwaoyin.FootballRefereeCompanion":
               print("MISSING watch WKCompanionAppBundleIdentifier"); ok = False
+          # 缺这个 iOS 安装校验直接报 InvalidWatchKitApp
+          if watch.get("WKWatchKitApp") is not True:
+              print("MISSING watch WKWatchKitApp"); ok = False
           if not ok:
               sys.exit(1)
           print("WK_COMPANION_KEYS_OK")
