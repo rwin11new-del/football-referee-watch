@@ -24,9 +24,10 @@ targets:
         CFBundleDisplayName: 足球裁判
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
-        # 身份标记:缺它 iOS 安装校验报 InvalidWatchKitApp
-        # ("does not have a WKWatchKitApp or WKApplication key set to true")
-        WKWatchKitApp: true
+        # 注意:这里【不能】写 WKWatchKitApp: true。
+        # 那会让 Xcode 把本 target 当嵌入型 WatchKit 应用,进而强制要求
+        # bundle id 以父应用开头(当前不满足)→ 构建直接失败(exit 65)。
+        # 该键由 CI 在打包阶段注入,见 build-watchos.yml。
         # 指回 iOS 伴侣壳,iOS 才会把本 target 识别为手表应用
         WKCompanionAppBundleIdentifier: com.qwaoyin.FootballRefereeCompanion
         UILaunchScreen: {}
