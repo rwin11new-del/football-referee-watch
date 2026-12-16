@@ -40,18 +40,7 @@ jobs:
         working-directory: FootballReferee
         run: xcodegen generate
 
-      - name: Build watchOS app
-        working-directory: FootballReferee
-        run: |
-          xcodebuild build \
-            -project FootballReferee.xcodeproj \
-            -scheme FootballRefereeWatch \
-            -destination 'generic/platform=watchOS' \
-            -configuration Release \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            -derivedDataPath build-watch
-
-      - name: Build iOS companion
+      - name: Build iOS app
         working-directory: FootballReferee
         run: |
           xcodebuild build \
@@ -62,71 +51,38 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             -derivedDataPath build-ios
 
-      - name: Embed watch app & package IPA
+      - name: Package IPA
         run: |
           set -e
-          WATCH_APP=$(find "$GITHUB_WORKSPACE/FootballReferee/build-watch" -name "FootballRefereeWatch.app" -type d | head -1)
           IOS_APP=$(find "$GITHUB_WORKSPACE/FootballReferee/build-ios" -name "FootballRefereeCompanion.app" -type d | head -1)
-          echo "watch app: $WATCH_APP"
-          echo "ios app:   $IOS_APP"
-          test -n "$WATCH_APP"
+          echo "ios app: $IOS_APP"
           test -n "$IOS_APP"
-          # 幂等嵌入:Xcode 若已自动嵌入则跳过
-          if [ ! -d "$IOS_APP/Watch/FootballRefereeWatch.app" ]; then
-            mkdir -p "$IOS_APP/Watch"
-            cp -R "$WATCH_APP" "$IOS_APP/Watch/"
-          fi
-          echo "--- iOS bundle structure ---"
+          echo "--- bundle structure ---"
           ls "$IOS_APP"
-          ls "$IOS_APP/Watch"
-          # 打包阶段注入 WKWatchKitApp:true —— 缺它 iOS 安装校验报 InvalidWatchKitApp。
-          # 不能写进 project.yml:那会让 Xcode 提前按嵌入型校验 bundle id 前缀而失败。
-          python3 - "$IOS_APP/Watch/FootballRefereeWatch.app/Info.plist" <<'PYEOF'
-          import plistlib, sys
-          p = sys.argv[1]
-          with open(p, "rb") as f:
-              d = plistlib.load(f)
-          d["WKWatchKitApp"] = True
-          with open(p, "wb") as f:
-              plistlib.dump(d, f, fmt=plistlib.FMT_BINARY)
-          print("injected WKWatchKitApp=True")
-          PYEOF
           STAGE=$(mktemp -d)
           mkdir -p "$STAGE/Payload"
           cp -R "$IOS_APP" "$STAGE/Payload/"
           (cd "$STAGE" && zip -qry "$GITHUB_WORKSPACE/FootballReferee-Companion.ipa" Payload)
-          echo "--- ipa contents (watch embed check) ---"
-          unzip -l "$GITHUB_WORKSPACE/FootballReferee-Companion.ipa" | grep -E "Watch/FootballRefereeWatch.app/(Info.plist|FootballRefereeWatch)$" || { echo "WATCH_EMBED_MISSING"; exit 1; }
-          echo "WATCH_EMBED_OK"
-          # 伴侣关联键校验:缺任一个 iOS 都不会把 Watch/ 当作手表应用
+          # 必须是独立 iOS 应用:不该再有嵌套 watch 目录,也不该残留伴侣关联键
           python3 - "$GITHUB_WORKSPACE/FootballReferee-Companion.ipa" <<'PYEOF'
           import plistlib, sys, zipfile
           z = zipfile.ZipFile(sys.argv[1])
+          names = z.namelist()
+          if any("/Watch/" in n for n in names):
+              print("UNEXPECTED nested Watch/ directory"); sys.exit(1)
           ios = plistlib.loads(z.read("Payload/FootballRefereeCompanion.app/Info.plist"))
-          watch = plistlib.loads(z.read("Payload/FootballRefereeCompanion.app/Watch/FootballRefereeWatch.app/Info.plist"))
-          ok = True
-          if watch.get("WKCompanionAppBundleIdentifier") != "com.qwaoyin.FootballRefereeCompanion":
-              print("MISSING watch WKCompanionAppBundleIdentifier"); ok = False
-          # 缺这个 iOS 安装校验直接报 InvalidWatchKitApp
-          if watch.get("WKWatchKitApp") is not True:
-              print("MISSING watch WKWatchKitApp"); ok = False
-          if not ok:
-              sys.exit(1)
-          print("WK_COMPANION_KEYS_OK")
+          if ios.get("WKWatchAppIdentifiers") or ios.get("WKCompanionAppBundleIdentifier"):
+              print("UNEXPECTED companion key left in iOS Info.plist"); sys.exit(1)
+          if ios.get("CFBundleIdentifier") != "com.qwaoyin.FootballRefereeCompanion":
+              print("UNEXPECTED bundle id:", ios.get("CFBundleIdentifier")); sys.exit(1)
+          print("IPA_OK standalone iOS app")
           PYEOF
-
-      - name: Package standalone watch app
-        run: |
-          WATCH_APP=$(find "$GITHUB_WORKSPACE/FootballReferee/build-watch" -name "FootballRefereeWatch.app" -type d | head -1)
-          (cd "$(dirname "$WATCH_APP")" && zip -qry "$GITHUB_WORKSPACE/FootballReferee-Watch-unsigned.zip" "$(basename "$WATCH_APP")")
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: FootballReferee-ipa
-          path: |
-            FootballReferee-Companion.ipa
-            FootballReferee-Watch-unsigned.zip
+          path: FootballReferee-Companion.ipa
 
       - name: Assemble AltStore source & Pages site
         if: github.ref == 'refs/heads/master'
@@ -149,8 +105,8 @@ jobs:
           base, run, size, date, ipa_name = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4], sys.argv[5]
           src = {
             "name": "足球裁判",
-            "subtitle": "Apple Watch 足球裁判计时统计",
-            "description": "在 Apple Watch 上运行的足球裁判应用:进球、红黄牌记录(队伍/时间/号码),半场计时,比分板。",
+            "subtitle": "足球裁判计时统计",
+            "description": "iPhone 上的足球裁判应用:进球、红黄牌记录(队伍/时间/号码),半场计时,比分板。",
             "iconURL": base + "/icon.png",
             "tintColor": "#1B7A3E",
             "website": "https://github.com/rwin11new-del/football-referee-watch",
@@ -159,8 +115,8 @@ jobs:
                 "name": "足球裁判",
                 "bundleIdentifier": "com.qwaoyin.FootballRefereeCompanion",
                 "developerName": "Qwaoyin",
-                "subtitle": "Apple Watch 足球裁判计时统计",
-                "localizedDescription": "进球、红黄牌统计(队伍/时间/号码),半场计时与比分板,专为 Apple Watch 设计。",
+                "subtitle": "足球裁判计时统计",
+                "localizedDescription": "进球、红黄牌统计(队伍/时间/号码),半场计时与比分板。",
                 "iconURL": base + "/icon.png",
                 "category": "utilities",
                 "appPermissions": {},
