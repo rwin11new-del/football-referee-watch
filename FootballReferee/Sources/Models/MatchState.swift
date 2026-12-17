@@ -102,6 +102,43 @@ final class MatchState: ObservableObject {
         team == .home ? homeKit : awayKit
     }
 
+    // MARK: 跑动与心率
+
+    /// 跑动追踪与 HealthKit 服务。视图通过 MatchState 的透传属性读,
+    /// 时钟 10Hz 的 tick 会带动刷新;心率走 onHeartRate 回调发布。
+    let location = LocationTracker()
+    let health = HealthKitService()
+    /// 最新心率(来自配对 Watch 的健康库样本);没有 Watch 时恒为 nil
+    @Published var currentHeartRate: Double? = nil
+
+    var routeDistance: Double { location.distance }
+    var route: [GeoPoint] { location.route }
+    var avgHeartRate: Double? { health.avgHeartRate }
+    var maxHeartRate: Double? { health.maxHeartRate }
+
+    /// 开球时调:请求定位 + 申请健康授权(授权弹窗出现在这个上下文里)
+    func beginTracking() {
+        health.onHeartRate = { [weak self] bpm in self?.currentHeartRate = bpm }
+        location.requestAndStart()
+        health.requestAuthorization { [weak self] granted in
+            guard let self, granted else { return }
+            self.health.startWorkout()
+            self.health.startHeartRateMonitoring()
+        }
+    }
+
+    /// 停表时调:暂停定位更新(路线保留),心率观察继续
+    func pauseTracking() {
+        location.stop()
+    }
+
+    /// 全场结束/重置时调:收尾体能训练
+    func endTracking() {
+        location.stop()
+        health.stopHeartRateMonitoring()
+        health.endWorkout()
+    }
+
     /// 开球时落盘:下次开球默认带上同一套队色
     func persistKit() {
         UserDefaults.standard.set(["home": homeKit, "away": awayKit],
@@ -123,6 +160,7 @@ final class MatchState: ObservableObject {
     func start() {
         guard !isRunning, phase != .shootout, period != .fullTime else { return }
         isRunning = true
+        location.start()
         lastTick = Date()
         timerCancellable = Timer.publish(every: 0.1, on: .main, in: .common)
             .autoconnect()
@@ -135,6 +173,7 @@ final class MatchState: ObservableObject {
         isRunning = false
         timerCancellable = nil
         lastTick = nil
+        location.stop()
     }
 
     /// 某阶段的时长(秒);休息/结束不计时,返回 nil
@@ -228,6 +267,7 @@ final class MatchState: ObservableObject {
         rememberElapsed()
         period = .fullTime
         stop()
+        endTracking()
         archiveCurrentMatch()
     }
 
@@ -370,6 +410,10 @@ final class MatchState: ObservableObject {
         kicks.removeAll()
         lastTick = nil
         currentArchiveID = nil
+        endTracking()
+        location.reset()
+        health.reset()
+        currentHeartRate = nil
     }
 
     // MARK: 赛事回顾(已归档比赛)
@@ -414,7 +458,11 @@ final class MatchState: ObservableObject {
                                events: events,
                                kicks: kicks,
                                homeKit: homeKit,
-                               awayKit: awayKit)
+                               awayKit: awayKit,
+                               distance: location.distance > 0 ? location.distance : nil,
+                               routePoints: location.route.isEmpty ? nil : location.route,
+                               avgHeartRate: health.avgHeartRate,
+                               maxHeartRate: health.maxHeartRate)
         if let idx = history.firstIndex(where: { $0.id == id }) {
             history[idx] = match
         } else {
@@ -443,7 +491,8 @@ final class MatchState: ObservableObject {
                                substituteNumber: substituteNumber,
                                matchTime: matchTime,
                                period: period,
-                               phase: phase)
+                               phase: phase,
+                               location: location.lastPoint)
         events.insert(event, at: 0) // 最新的排前面
 
         if kind == .goal {

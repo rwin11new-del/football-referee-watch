@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- HealthKit:写入体能训练(距离/卡路里)、读取心率样本。
+	     免费账号侧载的签名若不带此 entitlement,代码里有 guard,
+	     健康功能静默降级,不影响其余部分。 -->
+	<key>com.apple.developer.healthkit</key>
+	<true/>
+</dict>
+</plist>

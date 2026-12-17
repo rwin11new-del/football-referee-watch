@@ -8,6 +8,7 @@ struct SummaryContent: View {
     var body: some View {
         VStack(spacing: UIDesign.sectionSpacing) {
             scoreCard
+            trackingCard
             periodCard
             goalCard
             cardCard
@@ -47,6 +48,24 @@ struct SummaryContent: View {
                 }
             }
             .frame(maxWidth: .infinity)
+        }
+    }
+
+    // MARK: 跑动与心率
+
+    private var trackingCard: some View {
+        Group {
+            if summary.routeDistance > 0 || summary.avgHeartRate != nil {
+                TrackingCard(distance: summary.routeDistance,
+                             avgHeartRate: summary.avgHeartRate,
+                             maxHeartRate: summary.maxHeartRate,
+                             route: summary.route,
+                             markers: summary.events.compactMap { event in
+                                 event.location.map {
+                                     (point: $0, title: "\(event.title) \(event.minuteLabel)")
+                                 }
+                             })
+            }
         }
     }
 

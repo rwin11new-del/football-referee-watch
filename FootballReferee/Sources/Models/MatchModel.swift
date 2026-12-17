@@ -87,6 +87,22 @@ enum EventKind: String, Codable {
     }
 }
 
+// MARK: - 地理位置点 / 心率样本
+
+/// GPS 坐标点。存成自有的 Codable 结构而不是 CLLocationCoordinate2D ——
+/// 后者不直接 Codable,归档与持久化都要绕一层。
+struct GeoPoint: Codable, Equatable {
+    let lat: Double
+    let lon: Double
+}
+
+/// 一条心率读数。iPhone 单机没有心率传感器:数据来自配对的
+/// Apple Watch 写进健康库的样本,没有 Watch 时界面就不显示心率。
+struct HeartRateSample: Codable {
+    let date: Date
+    let bpm: Double
+}
+
 // MARK: - 单条比赛事件
 
 struct MatchEvent: Identifiable, Codable, Equatable {
@@ -104,6 +120,9 @@ struct MatchEvent: Identifiable, Codable, Equatable {
     let period: MatchPeriod
     /// 事件发生的阶段,用于区分常规与加时
     let phase: MatchPhase
+    /// 事件发生时的 GPS 位置(轨迹图上的标记)。没开定位则为 nil;
+    /// 可选字段,v1 旧归档解码不受影响。
+    let location: GeoPoint?
 
     init(id: UUID = UUID(),
          kind: EventKind,
@@ -112,7 +131,8 @@ struct MatchEvent: Identifiable, Codable, Equatable {
          substituteNumber: Int? = nil,
          matchTime: TimeInterval,
          period: MatchPeriod = .firstHalf,
-         phase: MatchPhase = .regulation) {
+         phase: MatchPhase = .regulation,
+         location: GeoPoint? = nil) {
         self.id = id
         self.kind = kind
         self.team = team
@@ -121,6 +141,7 @@ struct MatchEvent: Identifiable, Codable, Equatable {
         self.matchTime = matchTime
         self.period = period
         self.phase = phase
+        self.location = location
     }
 
     /// 形如 37' / 45+2' 的分钟展示。
@@ -186,6 +207,12 @@ protocol MatchSummary {
     func events(of kind: EventKind) -> [MatchEvent]
     /// 该队球服颜色(hex),没选过为空
     func kitColors(of team: TeamSide) -> [String]
+    /// 跑动距离(米)
+    var routeDistance: Double { get }
+    /// 跑动路线
+    var route: [GeoPoint] { get }
+    var avgHeartRate: Double? { get }
+    var maxHeartRate: Double? { get }
 }
 
 extension MatchState: MatchSummary {}
@@ -212,6 +239,14 @@ struct SavedMatch: Identifiable, Codable, MatchSummary {
     /// 可选才能让旧记录解码不失败。
     let homeKit: [String]?
     let awayKit: [String]?
+    /// 跑动与心率。同样可选,兼容旧归档。
+    let distance: Double?
+    let routePoints: [GeoPoint]?
+    let avgHeartRate: Double?
+    let maxHeartRate: Double?
+
+    var routeDistance: Double { distance ?? 0 }
+    var route: [GeoPoint] { routePoints ?? [] }
 
     func name(of team: TeamSide) -> String { team == .home ? homeName : awayName }
 

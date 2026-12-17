@@ -113,6 +113,8 @@ struct ContentView: View {
                         state.awayName = awayName.isEmpty ? "客队" : awayName
                         state.halfDuration = TimeInterval(minutes * 60)
                         state.persistKit()
+                        // 定位/健康授权弹窗放在开球这个上下文里
+                        state.beginTracking()
                         withAnimation { state.isStarted = true }
                     }
                 }

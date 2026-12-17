@@ -40,6 +40,17 @@
 - **事件统计**：按时间倒序列出全部事件；分段计时后每条都带所在阶段，
   避免上下半场各自的 12′ 无法区分
 
+### 跑动与心率
+
+- **GPS 跑动追踪**:开球后记录跑动距离与路线(仅「使用期间」定位 + location
+  后台模式,息屏也记);比赛时钟停表即暂停记点
+- **事件轨迹点**:进球 / 红黄牌 / 换人记录发生时的坐标,赛后路线图上打标记
+- **赛后地图**:总结里显示跑动折线与事件标记
+- **HealthKit**:每场写成体能训练(距离 / 卡路里由定位自动记);
+  心率读数来自**配对的 Apple Watch** 写进健康库的样本 —— iPhone 单机没有
+  心率传感器,没有 Watch 时心率不显示,其余功能不受影响
+- 所有定位 / 健康数据只存本机,不上传
+
 ### 赛后总结与赛事回顾
 
 全场结束后可查看：
@@ -65,8 +76,11 @@ FootballReferee/
     ├── FootballRefereeApp.swift
     ├── Models/
     │   ├── MatchModel.swift     # TeamSide / MatchPhase / MatchPeriod / EventKind / MatchEvent /
-    │   │                        # PenaltyKick / MatchSummary 协议 / SavedMatch 归档快照
+    │   │                        # PenaltyKick / GeoPoint / MatchSummary 协议 / SavedMatch 归档快照
     │   └── MatchState.swift     # 计时状态机 + 事件 + 点球 + 赛后统计 + 赛事回顾持久化
+    ├── Services/
+    │   ├── LocationTracker.swift   # Core Location 距离/路线累积
+    │   └── HealthKitService.swift  # 体能训练 session + 心率样本观察
     └── Views/
         ├── ContentView.swift         # 赛前设置 / 入口 / 赛事回顾入口
         ├── MatchView.swift           # 比赛主界面
@@ -77,6 +91,7 @@ FootballReferee/
         ├── HistoryView.swift         # 赛事回顾列表（左滑删除）
         ├── MatchReviewView.swift     # 单场归档回顾
         ├── KitViews.swift            # 球服色板 / 条纹 / 颜色选择器
+        ├── RouteMap.swift            # 跑动路线地图(折线 + 事件标记)
         └── GlassCard.swift           # UIDesign 尺寸常量 + 玻璃卡片 + 胶囊按钮
 ```
 

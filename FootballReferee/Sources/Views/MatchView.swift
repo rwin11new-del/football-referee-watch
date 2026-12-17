@@ -212,6 +212,19 @@ struct MatchView: View {
                             .foregroundStyle(.orange)
                     }
                 }
+                // 跑动与心率:心率来自配对 Watch 的健康库,没有就不显示
+                HStack(spacing: 14) {
+                    if state.routeDistance > 0 {
+                        Label(String(format: "%.2f km", state.routeDistance / 1000),
+                              systemImage: "figure.run")
+                    }
+                    if let hr = state.currentHeartRate {
+                        Label("\(Int(hr))", systemImage: "heart.fill")
+                    }
+                }
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+
                 Text("点击时钟 \(state.isRunning ? "暂停" : "继续")")
                     .font(.system(size: 12))
                     .foregroundStyle(.tertiary)
