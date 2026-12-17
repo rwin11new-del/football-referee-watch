@@ -7,8 +7,9 @@ import HealthKit
 /// 现实约束:
 /// - iPhone 单机没有心率传感器。心率数据只可能来自配对的 Apple Watch
 ///   写进健康库的样本;没有 Watch 时本服务静默降级,界面不显示心率。
-/// - HKWorkoutSession 在 iOS 是 17.0 才有的,部署目标 16 用不了,
-///   所以走 HKWorkoutBuilder(iOS 9 起就有)compose 训练记录。
+/// - HKWorkoutSession 在 iOS 是 17.0 才有的,部署目标 16 用不了;
+///   HKWorkoutBuilder 取 workout 的接口在 iOS 16 也对不上(CI 实测)。
+///   所以只写距离样本,不 compose 训练对象。
 /// - 卡路里不写:没有体重/MET 依据,宁可少写也不往健康库里塞估的数。
 ///
 /// 所有调用都包在 guard / try? 里:免费账号侧载的签名不一定带
@@ -16,7 +17,6 @@ import HealthKit
 @MainActor
 final class HealthKitService {
     private let store = HKHealthStore()
-    private var builder: HKWorkoutBuilder?
     private var workoutStart: Date?
     private var observer: HKObserverQuery?
 
@@ -44,57 +44,33 @@ final class HealthKitService {
             completion(false)
             return
         }
-        store.requestAuthorization(toShare: [distance, HKObjectType.workoutType()],
-                                   read: [hr]) { success, _ in
+        store.requestAuthorization(toShare: [distance], read: [hr]) { success, _ in
             Task { @MainActor in completion(success) }
         }
     }
 
-    /// 开球时调:起一个采集 collection,结束时往里塞距离样本并落盘成训练记录
+    /// 开球时调:记一个起点,结束时和终点配对成距离样本
     func startWorkout() {
-        guard Self.available, builder == nil else { return }
-        let configuration = HKWorkoutConfiguration()
-        configuration.activityType = .americanFootball
-        configuration.locationType = .outdoor
-
-        let newBuilder = HKWorkoutBuilder(healthStore: store,
-                                          configuration: configuration,
-                                          device: .local())
-        builder = newBuilder
-        let start = Date()
-        workoutStart = start
-        // collection 起好了;样本等 endWorkout 时一起加(距离那时才知道)
-        newBuilder.beginCollection(withStart: start) { _, _ in }
+        guard Self.available, workoutStart == nil else { return }
+        workoutStart = Date()
     }
 
-    /// 全场结束/重置时调:塞距离样本 → 收尾 collection → 存成训练记录
+    /// 全场结束/重置时调:把本场跑动距离写成健康库样本。
+    /// 只写距离样本、不 compose 训练对象 —— HKWorkoutBuilder 取 workout
+    /// 的接口在 iOS 16 上对不上(CI 实测),距离样本进健康 App 的
+    /// "步行+跑步距离"趋势,够用且零 API 风险。
     func endWorkout(distance: Double) {
-        guard let builder, let start = workoutStart else { return }
-        self.builder = nil
-        self.workoutStart = nil
+        guard let start = workoutStart else { return }
+        workoutStart = nil
         observer = nil
         let end = Date()
-
-        var quantitySamples: [HKQuantitySample] = []
-        if distance > 0,
-           let type = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) {
-            let quantity = HKQuantity(unit: HKUnit.meter(), doubleValue: distance)
-            quantitySamples.append(HKQuantitySample(type: type,
-                                                    quantity: quantity,
-                                                    start: start, end: end))
-        }
-
-        builder.addSamples(quantitySamples) { [weak self] _, _ in
-            guard let self else { return }
-            builder.endCollection(withEnd: end) { _, _ in
-                builder.fetchWorkoutSamples { workouts, _ in
-                    guard let workout = workouts?.first else { return }
-                    Task { @MainActor in
-                        try? self.store.save(workout)
-                    }
-                }
-            }
-        }
+        guard distance > 0,
+              let type = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) else { return }
+        let sample = HKQuantitySample(type: type,
+                                      quantity: HKQuantity(unit: HKUnit.meter(),
+                                                           doubleValue: distance),
+                                      start: start, end: end)
+        store.save(sample) { _, _ in }
     }
 
     // MARK: 心率
