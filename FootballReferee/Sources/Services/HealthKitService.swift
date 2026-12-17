@@ -1,20 +1,23 @@
 import Foundation
 import HealthKit
 
-/// HealthKit 接入:把一场球写成体能训练(距离/卡路里由 session 按定位自动记),
+/// HealthKit 接入:把一场球写进健康 App(距离样本 + 体能训练记录),
 /// 并观察心率样本。
 ///
-/// 现实约束:iPhone 单机没有心率传感器。心率数据只可能来自配对的
-/// Apple Watch 写进健康库的样本;没有 Watch 时本服务静默降级 ——
-/// 界面不显示心率,训练记录照写。
+/// 现实约束:
+/// - iPhone 单机没有心率传感器。心率数据只可能来自配对的 Apple Watch
+///   写进健康库的样本;没有 Watch 时本服务静默降级,界面不显示心率。
+/// - HKWorkoutSession 在 iOS 是 17.0 才有的,部署目标 16 用不了,
+///   所以走 HKWorkoutBuilder(iOS 9 起就有)compose 训练记录。
+/// - 卡路里不写:没有体重/MET 依据,宁可少写也不往健康库里塞估的数。
 ///
 /// 所有调用都包在 guard / try? 里:免费账号侧载的签名不一定带
 /// HealthKit entitlement,缺了也不该崩,只是健康相关功能不生效。
 @MainActor
-final class HealthKitService: NSObject, HKWorkoutSessionDelegate {
+final class HealthKitService {
     private let store = HKHealthStore()
-    private var session: HKWorkoutSession?
     private var builder: HKWorkoutBuilder?
+    private var workoutStart: Date?
     private var observer: HKObserverQuery?
 
     /// 本场收到的心率样本(上限 2000 条)
@@ -37,46 +40,59 @@ final class HealthKitService: NSObject, HKWorkoutSessionDelegate {
     func requestAuthorization(_ completion: @escaping (Bool) -> Void) {
         guard Self.available,
               let hr = Self.heartRateType,
-              let distance = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning),
-              let energy = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned) else {
+              let distance = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) else {
             completion(false)
             return
         }
-        store.requestAuthorization(toShare: [distance, energy, HKObjectType.workoutType()],
+        store.requestAuthorization(toShare: [distance, HKObjectType.workoutType()],
                                    read: [hr]) { success, _ in
             Task { @MainActor in completion(success) }
         }
     }
 
-    /// 开球时调:起一个美式橄榄球体能训练 session,户外定位让系统自动记距离/卡路里
+    /// 开球时调:起一个采集 collection,结束时往里塞距离样本并落盘成训练记录
     func startWorkout() {
-        guard Self.available, session == nil else { return }
+        guard Self.available, builder == nil else { return }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .americanFootball
         configuration.locationType = .outdoor
 
-        let newSession = HKWorkoutSession(configuration: configuration)
-        newSession.delegate = self
         let newBuilder = HKWorkoutBuilder(healthStore: store,
                                           configuration: configuration,
                                           device: .local())
-        newBuilder.collection = newSession
-        session = newSession
         builder = newBuilder
-        try? store.start(newSession)
+        let start = Date()
+        workoutStart = start
+        // collection 起好了;样本等 endWorkout 时一起加(距离那时才知道)
+        newBuilder.beginCollection(withStart: start) { _, _ in }
     }
 
-    /// 全场结束/重置时调:收尾 session 与 builder,训练记录落进健康 App
-    func endWorkout() {
-        guard let ending = session, let builder else { return }
-        self.session = nil
+    /// 全场结束/重置时调:塞距离样本 → 收尾 collection → 存成训练记录
+    func endWorkout(distance: Double) {
+        guard let builder, let start = workoutStart else { return }
         self.builder = nil
+        self.workoutStart = nil
         observer = nil
-        try? ending.end(with: .normal)
-        try? builder.endCollection(withEnd: Date()) { _, _ in
-            // collection 收尾后再 dispose,训练记录才会写进健康库
-            Task { @MainActor in
-                try? self.store.end(disposingOf: builder)
+        let end = Date()
+
+        var quantitySamples: [HKQuantitySample] = []
+        if distance > 0,
+           let type = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) {
+            let quantity = HKQuantity(unit: HKUnit.meter(), doubleValue: distance)
+            quantitySamples.append(HKQuantitySample(type: type,
+                                                    quantity: quantity,
+                                                    start: start, end: end))
+        }
+
+        builder.addSamples(quantitySamples) { [weak self] _, _ in
+            guard let self else { return }
+            builder.endCollection(withEnd: end) { _, _ in
+                builder.fetchWorkoutSamples { workouts, _ in
+                    guard let workout = workouts?.first else { return }
+                    Task { @MainActor in
+                        try? self.store.save(workout)
+                    }
+                }
             }
         }
     }

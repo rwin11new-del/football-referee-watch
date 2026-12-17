@@ -2,6 +2,8 @@ import SwiftUI
 import MapKit
 
 /// 跑动路线地图:折线 = 路线,大头针 = 带位置的事件(进球/红黄牌/换人)。
+/// 用 MKMapView(UIViewRepresentable)而不是 SwiftUI Map ——
+/// iOS 16 的 SwiftUI Map 各重载在 CI 编译期对不上,UIKit 这套是十年老 API。
 struct RouteMapCard: View {
     let route: [GeoPoint]
     let markers: [(point: GeoPoint, title: String)]
@@ -10,18 +12,8 @@ struct RouteMapCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("跑动路线")
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
-            Map(coordinateRegion: region) {
-                MapPolyline(coordinates: route.map {
-                    CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon)
-                })
-                .stroke(.green, lineWidth: 3)
-                ForEach(markers.indices, id: \.self) { i in
-                    Marker(markers[i].title,
-                           coordinate: CLLocationCoordinate2D(latitude: markers[i].point.lat,
-                                                              longitude: markers[i].point.lon))
-                }
-            }
-            .frame(height: 220)
+            RouteMapView(route: route, markers: markers)
+                .frame(height: 220)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -30,19 +22,65 @@ struct RouteMapCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    /// 由路线点撑开区域;只有一个点时给个最小跨度
-    private var region: MKCoordinateRegion {
+private struct RouteMapView: UIViewRepresentable {
+    let route: [GeoPoint]
+    let markers: [(point: GeoPoint, title: String)]
+
+    func makeUIView(context: Context) -> MKMapView {
+        let view = MKMapView()
+        // 示意图性质:禁手势,避免裁判场边误触把图拖飞
+        view.isZoomEnabled = false
+        view.isScrollEnabled = false
+        view.isRotateEnabled = false
+        view.delegate = context.coordinator
+        return view
+    }
+
+    func updateUIView(_ view: MKMapView, context: Context) {
+        view.removeOverlays(view.overlays)
+        view.removeAnnotations(view.annotations)
+
         let coords = route.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
-        let lats = coords.map(\.latitude)
-        let lons = coords.map(\.longitude)
-        let center = CLLocationCoordinate2D(latitude: ((lats.min() ?? 0) + (lats.max() ?? 0)) / 2,
-                                            longitude: ((lons.min() ?? 0) + (lons.max() ?? 0)) / 2)
-        let span = MKCoordinateSpan(
-            latitudeDelta: max(0.004, ((lats.max() ?? 0) - (lats.min() ?? 0)) * 1.3),
-            longitudeDelta: max(0.004, ((lons.max() ?? 0) - (lons.min() ?? 0)) * 1.3)
-        )
-        return MKCoordinateRegion(center: center, span: span)
+        if coords.count > 1 {
+            view.addOverlay(MKPolyline(coordinates: coords, count: coords.count))
+        }
+        for marker in markers {
+            let annotation = MKPointAnnotation()
+            annotation.coordinate = CLLocationCoordinate2D(latitude: marker.point.lat,
+                                                           longitude: marker.point.lon)
+            annotation.title = marker.title
+            view.addAnnotation(annotation)
+        }
+
+        // 框住整条路线;只有一个点时给个最小区域
+        if let line = view.overlays.first as? MKPolyline {
+            view.setVisibleMapRect(line.boundingMapRect.insetBy(dx: -line.boundingMapRect.width * 0.2,
+                                                                dy: -line.boundingMapRect.height * 0.2),
+                                   edgePadding: .init(top: 24, left: 24, bottom: 24, right: 24),
+                                   animated: false)
+        } else if let first = coords.first {
+            view.setRegion(MKCoordinateRegion(center: first,
+                                              span: MKCoordinateSpan(latitudeDelta: 0.01,
+                                                                     longitudeDelta: 0.01)),
+                           animated: false)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, MKMapViewDelegate {
+        func mapView(_ mapView: MKMapView,
+                     rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            if let line = overlay as? MKPolyline {
+                let renderer = MKPolylineRenderer(polyline: line)
+                renderer.strokeColor = .systemGreen
+                renderer.lineWidth = 4
+                return renderer
+            }
+            return MKOverlayRenderer(overlay: overlay)
+        }
     }
 }
 

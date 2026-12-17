@@ -136,7 +136,7 @@ final class MatchState: ObservableObject {
     func endTracking() {
         location.stop()
         health.stopHeartRateMonitoring()
-        health.endWorkout()
+        health.endWorkout(distance: location.distance)
     }
 
     /// 开球时落盘:下次开球默认带上同一套队色
