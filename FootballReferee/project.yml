@@ -30,7 +30,10 @@ targets:
     sources:
       - Sources
       - Assets.xcassets
-    entitlements: FootballReferee.entitlements
+    settings:
+      base:
+        # XcodeGen 的 entitlements: 键只收字典;引用已有 plist 走构建设置
+        CODE_SIGN_ENTITLEMENTS: FootballReferee.entitlements
     info:
       path: CompanionInfo.plist
       properties:
