@@ -184,6 +184,8 @@ protocol MatchSummary {
     func substitutionLabel(_ event: MatchEvent) -> String
     func halfTimeLabel(_ period: MatchPeriod) -> String
     func events(of kind: EventKind) -> [MatchEvent]
+    /// 该队球服颜色(hex),没选过为空
+    func kitColors(of team: TeamSide) -> [String]
 }
 
 extension MatchState: MatchSummary {}
@@ -206,8 +208,16 @@ struct SavedMatch: Identifiable, Codable, MatchSummary {
     let elapsed: [MatchPeriod: TimeInterval]
     let events: [MatchEvent]
     let kicks: [PenaltyKick]
+    /// 球服颜色。做成可选 —— v1 归档里没有这两个键,
+    /// 可选才能让旧记录解码不失败。
+    let homeKit: [String]?
+    let awayKit: [String]?
 
     func name(of team: TeamSide) -> String { team == .home ? homeName : awayName }
+
+    func kitColors(of team: TeamSide) -> [String] {
+        team == .home ? (homeKit ?? []) : (awayKit ?? [])
+    }
 
     func shootoutScore(_ team: TeamSide) -> Int {
         kicks.filter { $0.team == team && $0.result == .scored }.count

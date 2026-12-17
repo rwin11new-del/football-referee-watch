@@ -19,11 +19,27 @@ struct SummaryContent: View {
 
     private var scoreCard: some View {
         GlassCard {
-            VStack(spacing: 4) {
+            VStack(spacing: 6) {
                 Text("全场结束")
                     .font(.system(size: 13)).foregroundStyle(.secondary)
-                Text("\(summary.homeName) \(summary.homeScore) : \(summary.awayScore) \(summary.awayName)")
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                HStack(spacing: 12) {
+                    VStack(spacing: 4) {
+                        Text(summary.homeName)
+                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        KitStripes(colors: summary.kitColors(of: .home), height: 6)
+                    }
+                    Text("\(summary.homeScore) : \(summary.awayScore)")
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                    VStack(spacing: 4) {
+                        Text(summary.awayName)
+                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        KitStripes(colors: summary.kitColors(of: .away), height: 6)
+                    }
+                }
                 if !summary.kicks.isEmpty {
                     Text("点球 \(summary.shootoutScore(.home)) : \(summary.shootoutScore(.away))")
                         .font(.system(size: 15, weight: .semibold, design: .rounded))

@@ -33,16 +33,26 @@
 - **加时赛 / 点球大战**：由裁判在场上自主决定是否进入，不必赛前确定
 - **点球大战记分**：逐轮记录每队进 / 失，可撤销最后一脚
 - **撤销**：回退上一条事件（进球会同步回滚比分）
+- **取消事件**：事件统计里左滑任意一条，弹窗确认后删除 —— 误判的进球 / 红黄牌 /
+  换人可以直接纠正，进球取消时比分同步扣回
+- **球服颜色**：每队最多选 3 色（预置 12 色色板），比分板、赛后总结、
+  赛事回顾里以条纹展示队色，比分数字也跟随队色（深色队色自动回退语义色）
 - **事件统计**：按时间倒序列出全部事件；分段计时后每条都带所在阶段，
   避免上下半场各自的 12′ 无法区分
 
-### 赛后总结
+### 赛后总结与赛事回顾
 
 全场结束后可查看：
 
 - **各阶段用时** —— 超出规定时长时按「规定 + 补时」记，例如 45 分钟的半场踢到
   46:20 记作 **45+1**；没超时则显示 mm:ss
 - **进球**、**红黄牌**、**换人** 逐条罗列
+
+每场结束（手动「结束比赛」或时间自然走完）都会**归档**到主页的「赛事回顾」：
+
+- 列表显示比分、结束时间、阶段与两队球服条纹，左滑可删除不想要的记录
+- 点任意一场回看完整总结（与赛后总结同一套界面）
+- 归档存 UserDefaults；常规时间结束后又进加时再结束，会更新同一条记录
 
 ## 项目结构
 
@@ -54,15 +64,19 @@ FootballReferee/
 └── Sources/
     ├── FootballRefereeApp.swift
     ├── Models/
-    │   ├── MatchModel.swift     # TeamSide / MatchPhase / MatchPeriod / EventKind / MatchEvent / PenaltyKick
-    │   └── MatchState.swift     # 计时状态机 + 事件 + 点球 + 赛后统计
+    │   ├── MatchModel.swift     # TeamSide / MatchPhase / MatchPeriod / EventKind / MatchEvent /
+    │   │                        # PenaltyKick / MatchSummary 协议 / SavedMatch 归档快照
+    │   └── MatchState.swift     # 计时状态机 + 事件 + 点球 + 赛后统计 + 赛事回顾持久化
     └── Views/
-        ├── ContentView.swift         # 赛前设置 / 入口
+        ├── ContentView.swift         # 赛前设置 / 入口 / 赛事回顾入口
         ├── MatchView.swift           # 比赛主界面
         ├── EventInputSheet.swift     # 事件录入
-        ├── EventsView.swift          # 事件统计列表
+        ├── EventsView.swift          # 事件统计列表（左滑取消）
         ├── ShootoutView.swift        # 点球大战记分
-        ├── SummaryView.swift         # 赛后重要事件总结
+        ├── SummaryView.swift         # 总结内容 + 赛后总结弹层
+        ├── HistoryView.swift         # 赛事回顾列表（左滑删除）
+        ├── MatchReviewView.swift     # 单场归档回顾
+        ├── KitViews.swift            # 球服色板 / 条纹 / 颜色选择器
         └── GlassCard.swift           # UIDesign 尺寸常量 + 玻璃卡片 + 胶囊按钮
 ```
 

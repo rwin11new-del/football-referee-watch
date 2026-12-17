@@ -30,6 +30,7 @@ struct ContentView: View {
                             .font(.system(size: 13)).foregroundStyle(.secondary)
                         TextField("主队名称", text: $homeName)
                             .font(.system(size: 18, design: .rounded))
+                        kitRow(title: "球服颜色", selection: $state.homeKit)
                     }
                 }
 
@@ -39,6 +40,7 @@ struct ContentView: View {
                             .font(.system(size: 13)).foregroundStyle(.secondary)
                         TextField("客队名称", text: $awayName)
                             .font(.system(size: 18, design: .rounded))
+                        kitRow(title: "球服颜色", selection: $state.awayKit)
                     }
                 }
 
@@ -110,6 +112,7 @@ struct ContentView: View {
                         state.homeName = homeName.isEmpty ? "主队" : homeName
                         state.awayName = awayName.isEmpty ? "客队" : awayName
                         state.halfDuration = TimeInterval(minutes * 60)
+                        state.persistKit()
                         withAnimation { state.isStarted = true }
                     }
                 }
@@ -124,6 +127,19 @@ struct ContentView: View {
             homeName = state.homeName == "主队" ? "" : state.homeName
             awayName = state.awayName == "客队" ? "" : state.awayName
             minutes = max(1, Int(state.halfDuration / 60))
+        }
+    }
+
+    /// 队伍卡里的球服颜色选择行
+    private func kitRow(title: String, selection: Binding<[String]>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("最多 \(KitPalette.maxPerTeam) 色")
+                    .font(.system(size: 11)).foregroundStyle(.tertiary)
+            }
+            KitPicker(selection: selection)
         }
     }
 

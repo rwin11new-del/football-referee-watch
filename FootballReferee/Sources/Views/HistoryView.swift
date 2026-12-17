@@ -48,6 +48,11 @@ struct HistoryView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            // 上下两行条纹对应主/客队色
+            VStack(spacing: 3) {
+                KitStripes(colors: match.kitColors(of: .home), height: 6)
+                KitStripes(colors: match.kitColors(of: .away), height: 6)
+            }
             if match.phase != .regulation {
                 Text(match.phase.title)
                     .font(.system(size: 11))

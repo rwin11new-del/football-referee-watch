@@ -90,6 +90,30 @@ final class MatchState: ObservableObject {
         team == .home ? homeName : awayName
     }
 
+    // MARK: 球服颜色
+
+    /// 两队球服颜色(hex,最多 KitPalette.maxPerTeam 色)。
+    /// 存 hex 字符串而不是 Color —— Color 不可 Codable,归档要用。
+    @Published var homeKit: [String] = []
+    @Published var awayKit: [String] = []
+    private static let kitKey = "kitColors.v1"
+
+    func kitColors(of team: TeamSide) -> [String] {
+        team == .home ? homeKit : awayKit
+    }
+
+    /// 开球时落盘:下次开球默认带上同一套队色
+    func persistKit() {
+        UserDefaults.standard.set(["home": homeKit, "away": awayKit],
+                                  forKey: Self.kitKey)
+    }
+
+    private func loadKit() {
+        guard let d = UserDefaults.standard.dictionary(forKey: Self.kitKey) else { return }
+        homeKit = d["home"] as? [String] ?? []
+        awayKit = d["away"] as? [String] ?? []
+    }
+
     // MARK: 计时控制
 
     func toggleRunning() {
@@ -359,6 +383,7 @@ final class MatchState: ObservableObject {
 
     init() {
         loadHistory()
+        loadKit()
     }
 
     private func loadHistory() {
@@ -387,7 +412,9 @@ final class MatchState: ObservableObject {
                                extraHalfDuration: extraHalfDuration,
                                elapsed: elapsedByPeriod,
                                events: events,
-                               kicks: kicks)
+                               kicks: kicks,
+                               homeKit: homeKit,
+                               awayKit: awayKit)
         if let idx = history.firstIndex(where: { $0.id == id }) {
             history[idx] = match
         } else {

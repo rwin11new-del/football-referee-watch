@@ -153,9 +153,10 @@ struct MatchView: View {
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    KitStripes(colors: state.kitColors(of: .home), height: 8)
                     Text("\(state.homeScore)")
                         .font(.system(size: UIDesign.scoreSize, weight: .bold, design: .rounded))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(scoreTint(.home))
                 }
                 .frame(maxWidth: .infinity)
                 Text(":")
@@ -166,14 +167,25 @@ struct MatchView: View {
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    KitStripes(colors: state.kitColors(of: .away), height: 8)
                     Text("\(state.awayScore)")
                         .font(.system(size: UIDesign.scoreSize, weight: .bold, design: .rounded))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(scoreTint(.away))
                 }
                 .frame(maxWidth: .infinity)
             }
             .frame(maxWidth: .infinity)
         }
+    }
+
+    /// 比分用队色(参考 Halfline:队色是视觉身份)。
+    /// 深色队色在深色背景上看不见,回退到语义色。
+    private func scoreTint(_ team: TeamSide) -> Color {
+        guard let hex = state.kitColors(of: team).first,
+              KitPalette.isLight(hex) else {
+            return team == .home ? .green : .orange
+        }
+        return KitPalette.color(hex)
     }
 
     // MARK: 时钟
